@@ -20,7 +20,9 @@ id = "oi_snapshot_local"
 # From web/: npx wrangler deploy --env production --config worker/wrangler.toml
 [env.production]
 name = "bitcoinmidnight"
-workers_dev = true
+# Custom domains only — avoids workers.dev + per-version preview URLs.
+workers_dev = false
+preview_urls = false
 
 [env.production.triggers]
 crons = ["* * * * *"]
