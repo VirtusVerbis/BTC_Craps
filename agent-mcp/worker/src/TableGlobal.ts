@@ -34,6 +34,8 @@ import {
 import { simulateRoll } from '../../../packages/agent-engine/src/rollSim'
 import type { Env, Seat, TablePhase } from './types'
 import type { VolumeSnapshot } from '../../../packages/agent-engine/src/manifest'
+import { touchAgentLastSeen } from './agentLastSeen'
+import { maybeInvalidateAllTimeHighCache } from './agentPublicApi'
 import {
   equityForSeat,
   flushPurseAndAth,
@@ -286,6 +288,7 @@ export class TableGlobal extends DurableObject<Env> {
     seat.lastHeartbeatMs = now
     seat.missedHeartbeats = 0
     await this.persist(s)
+    await touchAgentLastSeen(this.env.DB, agentId, now, force)
   }
 
   /** Drop seats silent longer than 2× heartbeat interval during betting/shooter. */
@@ -314,7 +317,10 @@ export class TableGlobal extends DurableObject<Env> {
       await flushPurseAndAth(this.env.DB, seat.agentId, seat.purse)
       await this.markReconnectGrace(seat.agentId, now)
     }
-    if (kicked.length > 0) await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
+    if (kicked.length > 0) {
+      await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
+      await maybeInvalidateAllTimeHighCache(this.env.LEADERBOARD_CACHE, this.env.DB)
+    }
     if (!anyKicked) return false
     this.alignShooter(s)
     await this.ensureIdleWhenEmpty(s)
@@ -425,6 +431,7 @@ export class TableGlobal extends DurableObject<Env> {
       })
     }
     await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
+    await maybeInvalidateAllTimeHighCache(this.env.LEADERBOARD_CACHE, this.env.DB)
   }
 
   private async commitRoll(
@@ -678,6 +685,7 @@ export class TableGlobal extends DurableObject<Env> {
       await this.wakeTableIfIdle(s, this.env)
       returning.waitingNextBetting = s.phase !== 'betting'
       await this.persist(s)
+      await touchAgentLastSeen(this.env.DB, agentId, now, true)
       return { ok: true }
     }
     const dbPurse = await loadAgentPurse(this.env.DB, agentId)
@@ -699,6 +707,7 @@ export class TableGlobal extends DurableObject<Env> {
     const seat = this.findActiveSeat(s, agentId)
     if (seat) seat.waitingNextBetting = s.phase !== 'betting'
     await this.persist(s)
+    await touchAgentLastSeen(this.env.DB, agentId, now, true)
     return { ok: true }
   }
 
@@ -720,6 +729,7 @@ export class TableGlobal extends DurableObject<Env> {
     await flushPurseAndAth(this.env.DB, agentId, seat.purse)
     await this.markReconnectGrace(agentId, now)
     await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
+    await maybeInvalidateAllTimeHighCache(this.env.LEADERBOARD_CACHE, this.env.DB)
     if (this.activeSeats(s).length === 0) {
       await this.enterIdle(s)
       return { ok: true }

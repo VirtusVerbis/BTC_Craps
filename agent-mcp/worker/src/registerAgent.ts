@@ -3,6 +3,7 @@ import { agentError } from './errors'
 import type { Env } from './types'
 import { MCP_RESOURCES } from './resources'
 import { checkRegisterRateLimit } from './registerRateLimit'
+import { invalidateAgentsRecentCache } from './agentLastSeen'
 import { RULES_VERSION, STARTER_BANK } from '../../../packages/agent-engine/src/agentConstants'
 
 const pepperRequired = (env: Env): boolean => env.REQUIRE_API_PEPPER === '1'
@@ -61,11 +62,12 @@ export async function registerAgent(
   const h = await hashApiKey(apiKey, pepper)
   const sid = seasonId()
   await env.DB.prepare(
-    `INSERT INTO agents (id, display_name, api_key_hash, season_id, purse, created_at_ms)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO agents (id, display_name, api_key_hash, season_id, purse, created_at_ms, last_seen_at_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, name, h, sid, STARTER_BANK, now)
+    .bind(id, name, h, sid, STARTER_BANK, now, now)
     .run()
+  await invalidateAgentsRecentCache(env.LEADERBOARD_CACHE)
   return {
     ok: true,
     body: {

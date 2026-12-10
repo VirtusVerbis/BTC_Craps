@@ -4,7 +4,11 @@ import { agentError, jsonError } from './errors'
 import { probeHyperliquid } from './hlProbe'
 import { fetchExchangeTotals, VolumeSampler } from './volumeSampler'
 import { MCP_RESOURCES, listMcpResourceDescriptors } from './resources'
-import { saveLeaderboardStrategies, seasonScore } from './agentStats'
+import {
+  fetchAgentsRecent,
+  fetchAllTimeHigh,
+  fetchLeaderboard,
+} from './agentPublicApi'
 import { handleMcpPost } from './mcpDispatch'
 import { registerAgent, pepperMisconfigured } from './registerAgent'
 import {
@@ -35,13 +39,6 @@ const json = (data: unknown, status = 200): Response =>
   })
 
 const table = (env: Env) => env.TABLE.getByName('global')
-
-const seasonId = (): string => {
-  const d = new Date()
-  const onejan = new Date(d.getUTCFullYear(), 0, 1)
-  const week = Math.ceil(((d.getTime() - onejan.getTime()) / 86_400_000 + onejan.getUTCDay() + 1) / 7)
-  return `${d.getUTCFullYear()}-W${week}`
-}
 
 const pepperGuardResponse = (): Response =>
   jsonError(agentError('UNAUTHORIZED', 'Server misconfigured: API_KEY_PEPPER secret required'), 503)
@@ -145,30 +142,15 @@ export default {
     }
 
     if (url.pathname === '/api/agents/leaderboard' && request.method === 'GET') {
-      const cached = await env.LEADERBOARD_CACHE.get('leaderboard')
-      if (cached) return json(JSON.parse(cached))
-      const sid = seasonId()
-      const rows = await env.DB.prepare(
-        `SELECT id, display_name, purse, season_top_up_total, rebuy_count, hands_played, all_time_high_score, strategy_json
-         FROM agents WHERE banned = 0`,
-      ).all()
-      const scored = (rows.results as Record<string, unknown>[]).map((r) => {
-        const purse = Number(r.purse)
-        const top = Number(r.season_top_up_total)
-        return { ...r, season_score: seasonScore(purse, top) }
-      })
-      scored.sort((a, b) => {
-        const byScore = Number(b.season_score) - Number(a.season_score)
-        if (byScore !== 0) return byScore
-        const byRebuy = Number(a.rebuy_count) - Number(b.rebuy_count)
-        if (byRebuy !== 0) return byRebuy
-        return Number(a.hands_played) - Number(b.hands_played)
-      })
-      const top = scored.filter((r) => Number(r.season_score) > 0).slice(0, 3)
-      const body = { season_id: sid, top, rules_version: RULES_VERSION }
-      await saveLeaderboardStrategies(env.DB, sid, top as { id: string; strategy_json: string | null }[])
-      await env.LEADERBOARD_CACHE.put('leaderboard', JSON.stringify(body), { expirationTtl: 300 })
-      return json(body)
+      return json(await fetchLeaderboard(env))
+    }
+
+    if (url.pathname === '/api/agents/all-time-high' && request.method === 'GET') {
+      return json(await fetchAllTimeHigh(env))
+    }
+
+    if (url.pathname === '/api/agents/recent' && request.method === 'GET') {
+      return json(await fetchAgentsRecent(env))
     }
 
     if (url.pathname === '/api/register' && request.method === 'POST') {

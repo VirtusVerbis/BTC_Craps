@@ -201,6 +201,22 @@ try {
   Log "leaderboard error: $_"
 }
 
+try {
+  $ath = Invoke-RestMethod -Uri "$base/api/agents/all-time-high"
+  $scenarios.all_time_high = $true
+  Log "all-time-high holders=$($ath.holders.Count)"
+} catch {
+  Log "all-time-high error: $_"
+}
+
+try {
+  $recent = Invoke-RestMethod -Uri "$base/api/agents/recent"
+  $scenarios.agents_recent = $true
+  Log "agents-recent count=$($recent.agents.Count)"
+} catch {
+  Log "agents-recent error: $_"
+}
+
 $leave = Call-Tool $key "leave_table"
 if ($leave.result.ok) { $scenarios.leave_table = $true; Log "leave_table ok" }
 else { Log "leave_table: $($leave.result.error)" }
