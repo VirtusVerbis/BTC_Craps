@@ -65,6 +65,7 @@ const legacyError = (json: JsonResponder, body: unknown, status: number): McpDis
 })
 
 import { parseMcpPostBodies } from './mcpBatch'
+import { JSON_RPC_PARSE_ERROR, readRequestJson } from './mcpJsonBody'
 
 export async function dispatchMcpPayload(
   request: Request,
@@ -211,7 +212,9 @@ export async function handleMcpPost(
   json: JsonResponder,
   corsHeaders: Record<string, string>,
 ): Promise<Response> {
-  const raw = await request.json()
+  const parsedBody = await readRequestJson(request)
+  if (!parsedBody.ok) return json(JSON_RPC_PARSE_ERROR, 400)
+  const raw = parsedBody.value
   const bodies = parseMcpPostBodies(raw)
   if (bodies.length === 0) {
     return json(agentError('INVALID_PHASE', 'Invalid JSON-RPC body'), 400)

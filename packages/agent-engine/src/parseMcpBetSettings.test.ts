@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { STARTER_BANK } from './agentConstants'
 import { parseMcpBetSettings } from './parseMcpBetSettings'
 
 const goldenSettings = {
@@ -71,5 +72,61 @@ describe('parseMcpBetSettings', () => {
   it('rejects non-object settings', () => {
     expect(parseMcpBetSettings(null).ok).toBe(false)
     expect(parseMcpBetSettings([]).ok).toBe(false)
+  })
+
+  it('rejects fractional rule dollars', () => {
+    const out = parseMcpBetSettings({
+      comeOut: [
+        { id: 'x', phase: 'comeOut', kind: 'pass', number: null, spot: null, dollars: 2_500_000.5, locked: true },
+      ],
+    })
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.message).toMatch(/whole dollars/)
+  })
+
+  it('rejects comeOut stake total over purse cap', () => {
+    const out = parseMcpBetSettings(
+      {
+        comeOut: [
+          {
+            id: 'field-big',
+            phase: 'comeOut',
+            kind: 'field',
+            number: null,
+            spot: null,
+            dollars: 350_000_000,
+            locked: false,
+          },
+          {
+            id: 'seven-big',
+            phase: 'comeOut',
+            kind: 'anySeven',
+            number: null,
+            spot: null,
+            dollars: 350_000_000,
+            locked: false,
+          },
+        ],
+      },
+      { purseCap: 526_500_000 },
+    )
+    expect(out.ok).toBe(false)
+    if (out.ok) return
+    expect(out.message).toMatch(/comeOut stake total/)
+  })
+
+  it('defaults phase cap to starter bank', () => {
+    const rule = {
+      id: 'big',
+      phase: 'comeOut' as const,
+      kind: 'field' as const,
+      number: null,
+      spot: null,
+      dollars: STARTER_BANK,
+      locked: false,
+    }
+    const out = parseMcpBetSettings({ comeOut: [rule, { ...rule, id: 'big-2', kind: 'anySeven' as const }] })
+    expect(out.ok).toBe(false)
   })
 })

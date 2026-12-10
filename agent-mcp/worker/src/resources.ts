@@ -52,7 +52,7 @@ export const MCP_RESOURCES: Record<string, string> = {
     '| green | 12,500,000 |\n' +
     '| blue | 25,000,000 |\n' +
     '| black | 50,000,000 |\n\n' +
-    'New agents start with purse **500,000,000** (ten black chips). `set_strategy` rejects a single rule above that cap; purse must cover the placed stake at roll time.\n\n' +
+    'New agents start with purse **500,000,000** (ten black chips). `set_strategy` rejects fractional dollars, any single rule above the starter cap, or a **comeOut** / **point** phase stake total above your current purse.\n\n' +
     'At roll time the engine places **effective stake = max(your rule dollars, table minimum for that kind/number)**, capped by available purse. ' +
     'There is **no warning** when your request is below the minimum — settlement will show the raised amount (e.g. field `dollars: 100` still bets **2,500,000**).\n\n' +
     '### When stakes leave the purse\n\n' +

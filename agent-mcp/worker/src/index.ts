@@ -166,7 +166,12 @@ export default {
     }
 
     if (url.pathname === '/api/register' && request.method === 'POST') {
-      const body = (await request.json()) as { display_name?: string }
+      let body: { display_name?: string }
+      try {
+        body = (await request.json()) as { display_name?: string }
+      } catch {
+        return jsonError(agentError('INVALID_PHASE', 'Invalid JSON body'), 400)
+      }
       const ip = request.headers.get('cf-connecting-ip') ?? 'unknown'
       const result = await registerAgent(env, ip, body.display_name)
       if (!result.ok) {

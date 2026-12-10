@@ -48,6 +48,7 @@ const parseRule = (value: unknown, list: string): ShooterRule | string => {
   if (typeof row.dollars !== 'number' || !Number.isFinite(row.dollars) || row.dollars < 0) {
     return `rule dollars in ${list}`
   }
+  if (!Number.isInteger(row.dollars)) return `rule dollars must be whole dollars in ${list}`
   if (row.dollars > STARTER_BANK) return `rule dollars over purse cap in ${list}`
   return {
     id: row.id,
@@ -76,7 +77,33 @@ export type ParseMcpBetSettingsResult =
   | { ok: true; settings: ShooterBetSettings }
   | { ok: false; message: string }
 
-export const parseMcpBetSettings = (raw: unknown): ParseMcpBetSettingsResult => {
+export type ParseMcpBetSettingsOptions = {
+  /** Max stake dollars for one roll in a phase (sum of active rules in comeOut or point). Defaults to STARTER_BANK. */
+  purseCap?: number
+}
+
+const activeRuleDollarsSum = (rules: readonly ShooterRule[]): number =>
+  rules.reduce((sum, rule) => (rule.kind != null ? sum + rule.dollars : sum), 0)
+
+const validatePhaseStakeTotals = (
+  settings: ShooterBetSettings,
+  purseCap: number,
+): string | null => {
+  const comeOutTotal = activeRuleDollarsSum(settings.comeOut)
+  if (comeOutTotal > purseCap) {
+    return `comeOut stake total ${comeOutTotal} exceeds purse cap ${purseCap}`
+  }
+  const pointTotal = activeRuleDollarsSum(settings.point)
+  if (pointTotal > purseCap) {
+    return `point stake total ${pointTotal} exceeds purse cap ${purseCap}`
+  }
+  return null
+}
+
+export const parseMcpBetSettings = (
+  raw: unknown,
+  options: ParseMcpBetSettingsOptions = {},
+): ParseMcpBetSettingsResult => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { ok: false, message: 'settings must be an object' }
   }
@@ -103,5 +130,12 @@ export const parseMcpBetSettings = (raw: unknown): ParseMcpBetSettingsResult => 
     comeOut,
     point,
   })
+  const purseCap =
+    options.purseCap != null && Number.isFinite(options.purseCap)
+      ? Math.floor(options.purseCap)
+      : STARTER_BANK
+  if (purseCap < 0) return { ok: false, message: 'invalid purse cap' }
+  const stakeErr = validatePhaseStakeTotals(settings, purseCap)
+  if (stakeErr) return { ok: false, message: stakeErr }
   return { ok: true, settings }
 }

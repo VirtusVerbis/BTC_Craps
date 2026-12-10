@@ -808,12 +808,12 @@ export class TableGlobal extends DurableObject<Env> {
     agentId: string,
     raw: unknown,
   ): Promise<{ ok: boolean; error?: string; message?: string }> {
-    const parsed = parseMcpBetSettings(raw)
-    if (!parsed.ok) return { ok: false, error: 'INVALID_STRATEGY', message: parsed.message }
     const s = await this.refreshSeats()
     if (s.phase !== 'betting') return { ok: false, error: 'BET_CLOCK_CLOSED' }
     const seat = this.findActiveSeat(s, agentId)
     if (!seat) return { ok: false, error: 'NOT_SEATED' }
+    const parsed = parseMcpBetSettings(raw, { purseCap: seat.purse })
+    if (!parsed.ok) return { ok: false, error: 'INVALID_STRATEGY', message: parsed.message }
     seat.settings = parsed.settings
     seat.lastHeartbeatMs = Date.now()
     seat.missedHeartbeats = 0
