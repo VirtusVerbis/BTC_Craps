@@ -16,6 +16,7 @@ import {
   RULES_VERSION,
   STARTER_BANK,
 } from '../../../packages/agent-engine/src/agentConstants'
+import { LLMS_TXT_BODY } from './llmsTxt'
 
 /** Throttle exchange polls on the HTTP path; cron always runs full syncFeed. */
 const FEED_SYNC_MIN_INTERVAL_MS = 8_000
@@ -133,6 +134,17 @@ export default {
 
     if (url.pathname === '/health' && request.method === 'GET') {
       return json({ ok: true, rules_version: RULES_VERSION })
+    }
+
+    if (url.pathname === '/llms.txt' && request.method === 'GET') {
+      return new Response(LLMS_TXT_BODY, {
+        status: 200,
+        headers: {
+          'content-type': 'text/plain; charset=utf-8',
+          'cache-control': 'public, max-age=3600',
+          ...corsHeaders,
+        },
+      })
     }
 
     await maybeSyncFeed(env)
