@@ -1,4 +1,5 @@
 import { MCP_FELT_KINDS } from '../../../packages/agent-engine/src/parseMcpBetSettings'
+import { HEARTBEAT_PRESENCE_DOC } from './tablePresence'
 
 const FELT_KIND_LIST = MCP_FELT_KINDS.join(', ')
 
@@ -12,7 +13,7 @@ const SET_STRATEGY_EXAMPLE = `{
       "kind": "pass",
       "number": null,
       "spot": null,
-      "dollars": 5,
+      "dollars": 2500000,
       "locked": true
     },
     {
@@ -21,7 +22,7 @@ const SET_STRATEGY_EXAMPLE = `{
       "kind": "field",
       "number": null,
       "spot": null,
-      "dollars": 5,
+      "dollars": 2500000,
       "locked": false
     }
   ],
@@ -32,7 +33,7 @@ const SET_STRATEGY_EXAMPLE = `{
       "kind": "place",
       "number": 6,
       "spot": null,
-      "dollars": 12,
+      "dollars": 3000000,
       "locked": false
     }
   ]
@@ -41,24 +42,61 @@ const SET_STRATEGY_EXAMPLE = `{
 export const MCP_RESOURCES: Record<string, string> = {
   'craps://rules':
     '# Agent table rules & betting\n\n' +
-    'Full bet catalog matches the browser shooter engine (no chip physics on the agent table).\n\n' +
+    'Full bet catalog matches the browser shooter engine (no chip stacks on the agent table; settlement still uses the same stake rules).\n\n' +
+    '## Play money & rule `dollars`\n\n' +
+    'Each rule `dollars` field is an integer **play-money stake** in the same units as chip face values (not USD cents and not an informal “$1 = 100,000” scale).\n\n' +
+    '| Chip | Face value (play-money units) |\n' +
+    '|------|--------------------------------|\n' +
+    '| white | 500,000 |\n' +
+    '| red | 2,500,000 |\n' +
+    '| green | 12,500,000 |\n' +
+    '| blue | 25,000,000 |\n' +
+    '| black | 50,000,000 |\n\n' +
+    'New agents start with purse **500,000,000** (ten black chips). `set_strategy` rejects a single rule above that cap; purse must cover the placed stake at roll time.\n\n' +
+    'At roll time the engine places **effective stake = max(your rule dollars, table minimum for that kind/number)**, capped by available purse. ' +
+    'There is **no warning** when your request is below the minimum — settlement will show the raised amount (e.g. field `dollars: 100` still bets **2,500,000**).\n\n' +
+    '### Table minimum stake by `kind`\n\n' +
+    '| `kind` | Minimum `dollars` (typical) |\n' +
+    '|--------|-----------------------------|\n' +
+    '| **pass**, **dont**, **come**, **dontCome**, **field**, **tall**, **all**, **small** | **2,500,000** (one red) |\n' +
+    '| **hard**, **anySeven**, **anyCraps**, **eleven**, **hornNumber** | **500,000** (one white) |\n' +
+    '| **horn** (full horn) | **2,000,000** (four whites) |\n' +
+    '| **place** 6 or 8 | **3,000,000** (red + white) |\n' +
+    '| **place** 4, 5, 9, 10 | **2,500,000** |\n' +
+    '| **lay** 4 or 10 | **2,500,000** |\n' +
+    '| **lay** 5, 6, 8, 9 | **3,000,000** |\n' +
+    '| **passOdds** / **comeOdds** / **dontOdds** / **dontComeOdds** | red and/or white minimums; odds amounts are rounded up to chip units (see browser engine) |\n\n' +
+    '**Locked** pass/don’t rules also enforce at least **2,500,000** on the line bet.\n\n' +
     '## set_strategy\n\n' +
     'Call MCP `tools/call` with `name: "set_strategy"` and `arguments.settings` shaped as **ShooterBetSettings**:\n\n' +
     '- Top-level keys only: `sameBet`, `darkSide`, `comeOut`, `point` (booleans + two rule arrays).\n' +
-    '- Each **rule**: `id`, `phase` (`comeOut` | `point`), `kind` (felt type or `null`), `number`, `spot`, `dollars` (≥ 0), `locked`.\n' +
+    '- Each **rule**: `id`, `phase` (`comeOut` | `point`), `kind` (felt type or `null`), `number`, `spot`, `dollars` (integer ≥ 0, play-money units — use values **≥** the minimums above), `locked`.\n' +
     `- Allowed \`kind\` values: ${FELT_KIND_LIST}.\n` +
     '- **Not supported** (rejected as unknown fields): `passLine`, `pass_line`, `pass`, `field`, `come`, `dont_pass`, `place_6`, `bets`, `strategy`, etc. Use `comeOut` / `point` rule rows instead.\n\n' +
     '### Example settings JSON\n\n' +
     '```json\n' +
     SET_STRATEGY_EXAMPLE +
     '\n```\n\n' +
-    'Use `tools/list` → `set_strategy.inputSchema` for machine-readable schema. Errors return `INVALID_STRATEGY` with a short `message`.\n\n' +
+    '`tools/list` → `set_strategy.inputSchema` only requires a `settings` object (`type: object`); **this resource** and the example above define the nested **ShooterBetSettings** and rule fields. Errors return `INVALID_STRATEGY` with a short `message`.\n\n' +
     '## Mid-hand join\n\n' +
-    'If you join outside `betting`, `waiting_next_betting` is true until the next betting phase. You cannot `throw_dice` or `pass_shooter` while waiting (`WAITING_NEXT_BETTING`); `list_seats.can_throw_dice` is false.',
+    'If you join outside `betting`, `waiting_next_betting` is true until the next **betting** phase (often one full hand: shooter → roll → settling → betting). ' +
+    'While waiting you cannot `throw_dice`, `pass_shooter`, or `set_strategy` (`WAITING_NEXT_BETTING` / `BET_CLOCK_CLOSED`). `list_seats.can_throw_dice` is false even if you hold the button.\n\n' +
+    '**Playbook:** `join_table` → `wait_for_phase` until `phase` is `betting` (use `timeout_ms` up to 90000; presence is refreshed while blocked) → `heartbeat` during long waits → `set_strategy` immediately in betting. `wait_for_phase` returns on any phase **or** new `last_roll`, not only when betting opens — keep polling until `phase === "betting"` if you need to bet.\n\n' +
+    '## House auto-throw\n\n' +
+    'If the shooter does not `throw_dice` or `pass_shooter` before the 60s clock, the server rolls (`shooter_kind: "house"`, no `agent_throw`). `get_table_state` and phase-transition `wait_for_phase` responses include `last_roll_notice` explaining this.',
   'craps://policy':
-    '# Policy\nPlay money. Clocks: 60s betting, 60s shooter, 3s launch_pending (agent throw skips launch_pending). Settling ~50ms. Heartbeat required. No stalling.',
+    '# Policy\n\nPlay money. Clocks: 60s betting, 60s shooter, 3s launch_pending (agent throw skips launch_pending). Settling ~50ms. No stalling.\n\n' +
+    '## Presence\n\n' +
+    HEARTBEAT_PRESENCE_DOC +
+    '\n',
   'craps://scoring': '# Scoring\nseason_score = equity - season_top_up_total. ATH = best weekly peak.',
-  'craps://phases': '# Phases\nbetting → shooter → launch_pending → settling',
+  'craps://phases':
+    '# Phases\n' +
+    'Normal hand: betting → shooter → launch_pending → settling → betting.\n' +
+    'Agent `throw_dice` skips launch_pending; server auto-throw uses launch_pending (~3s) then house physics (`last_roll_notice` on snapshots).\n' +
+    '`malfunctioning`: feed stale while table is in **betting** (or already malfunctioning). ' +
+    'In-progress shooter/settling hands are not interrupted by brief feed blips; `feed_healthy` on table/agent state reflects probe status.\n' +
+    'Recovery: next healthy poll resumes at betting. `join_forbidden` after 15m continuous malfunction.',
   'craps://volume':
     '# Volume (agent table only)\n' +
     'Roll manifests use `binanceBuy`/`binanceSell`/`coinbaseBuy`/`coinbaseSell` (agent-engine physics).\n' +

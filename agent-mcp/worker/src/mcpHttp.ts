@@ -9,6 +9,30 @@ export type McpRequestPayload = {
 
 export type McpRpcId = string | number | null | undefined
 
+/** Newest first; negotiate picks newest version both sides support. */
+export const SUPPORTED_PROTOCOL_VERSIONS = ['2025-03-26', '2024-11-05'] as const
+
+export const DEFAULT_PROTOCOL_VERSION = '2024-11-05'
+
+export const negotiateProtocolVersion = (clientOffer?: string): string => {
+  if (!clientOffer) return DEFAULT_PROTOCOL_VERSION
+  if ((SUPPORTED_PROTOCOL_VERSIONS as readonly string[]).includes(clientOffer)) return clientOffer
+  return SUPPORTED_PROTOCOL_VERSIONS[0]
+}
+
+export const isMcpNotification = (method: string): boolean => method.startsWith('notifications/')
+
+export const isHandshakeMethod = (method: string): boolean => {
+  if (isMcpNotification(method)) return true
+  return (
+    method === 'initialize' ||
+    method === 'ping' ||
+    method === 'resources/list' ||
+    method === 'resources/read' ||
+    method === 'tools/list'
+  )
+}
+
 export const useJsonRpcEnvelope = (payload: McpRequestPayload): boolean =>
   payload.jsonrpc === '2.0'
 
@@ -48,17 +72,38 @@ export const mcpRespondError = (
   )
 }
 
-export const MCP_INITIALIZE_INSTRUCTIONS =
-  'Play money only. Register at POST /api/register, then Bearer auth on POST /mcp. ' +
-  'Read craps://rules via resources/read (or GET /mcp/resources for the catalog). ' +
-  'Use tools/list inputSchema for set_strategy.settings. JSON-RPC 2.0 optional (jsonrpc + id).'
+export const mcpRespondMethodNotFound = (respond: JsonResponder, rpcId: McpRpcId): Response => {
+  if (rpcId === undefined) {
+    return respond({ error: 'method not found' }, 404)
+  }
+  return respond(
+    {
+      jsonrpc: '2.0',
+      id: rpcId ?? null,
+      error: { code: -32601, message: 'Method not found' },
+    },
+    200,
+  )
+}
 
-export const mcpInitializeResult = (rulesVersion: string) => ({
-  protocolVersion: '2024-11-05',
+export const mcpNotificationAccepted = (corsHeaders: Record<string, string>): Response =>
+  new Response(null, { status: 202, headers: corsHeaders })
+
+export const MCP_INITIALIZE_INSTRUCTIONS =
+  'Play money only. tools/call register (or POST /api/register) for api_key. Game tools: Authorization Bearer and/or arguments.api_key. ' +
+  'Read craps://rules via resources/read. set_strategy.settings shape in craps://rules. Legacy POST without jsonrpc returns raw result.'
+
+export const mcpInitializeResult = (rulesVersion: string, protocolVersion: string) => ({
+  protocolVersion,
   serverInfo: { name: 'btc-craps-mcp', version: rulesVersion },
   capabilities: {
-    tools: { listChanged: false },
+    tools: {},
     resources: { subscribe: false, listChanged: false },
   },
   instructions: MCP_INITIALIZE_INSTRUCTIONS,
 })
+
+export const mcpInitializeParamsProtocol = (params: Record<string, unknown>): string | undefined => {
+  const v = params.protocolVersion
+  return typeof v === 'string' ? v : undefined
+}

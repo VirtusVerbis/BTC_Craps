@@ -14,7 +14,7 @@ import {
 } from '../../../packages/agent-engine/src/agentConstants'
 import { parseMcpBetSettings } from '../../../packages/agent-engine/src/parseMcpBetSettings'
 import {
-  beginRoll,
+  beginMcpAgentRoll,
   defaultBetSettings,
   emptySlip,
   settleSlip,
@@ -38,6 +38,7 @@ import {
   persistAgentStats,
 } from './agentStats'
 import { volumeForRoll } from './volumeForRoll'
+import { lastRollNotice, PRESENCE_TOUCH_INTERVAL_MS } from './tablePresence'
 
 interface TableState {
   phase: TablePhase
@@ -131,6 +132,22 @@ export class TableGlobal extends DurableObject<Env> {
     const active = this.sortedActive(s)
     if (active.length === 0) return false
     return active[s.shooterSeatIndex % active.length]?.agentId === agentId
+  }
+
+  private findActiveSeat(s: TableState, agentId: string): Seat | undefined {
+    return s.seats.find((x) => x.agentId === agentId && x.active)
+  }
+
+  /** Persist last-seen time for seated agents (throttled unless force). */
+  private async touchPresence(agentId: string, force = false): Promise<void> {
+    const s = await this.load()
+    const seat = this.findActiveSeat(s, agentId)
+    if (!seat) return
+    const now = Date.now()
+    if (!force && now - seat.lastHeartbeatMs < PRESENCE_TOUCH_INTERVAL_MS) return
+    seat.lastHeartbeatMs = now
+    seat.missedHeartbeats = 0
+    await this.persist(s)
   }
 
   /** Drop seats silent longer than 2× heartbeat interval during betting/shooter. */
@@ -227,16 +244,16 @@ export class TableGlobal extends DurableObject<Env> {
     s: TableState,
     env: Env,
     agentThrow: { power: number; lean: number; launchX: number } | null,
-  ): Promise<void> {
+  ): Promise<RollManifest | null> {
     if (agentThrow) {
-      await this.commitRoll(s, env, agentThrow)
-      return
+      return await this.commitRoll(s, env, agentThrow)
     }
     const now = Date.now()
     s.phase = 'launch_pending'
     s.phaseEndsAtMs = now + this.launchMs(env)
     await this.persist(s)
     await this.scheduleAlarm(s.phaseEndsAtMs)
+    return null
   }
 
   private async markReconnectGrace(agentId: string, now: number): Promise<void> {
@@ -261,7 +278,7 @@ export class TableGlobal extends DurableObject<Env> {
     s: TableState,
     env: Env,
     agentThrow: { power: number; lean: number; launchX: number } | null,
-  ): Promise<void> {
+  ): Promise<RollManifest> {
     const work = this.cloneState(s)
     const now = Date.now()
     work.phase = 'settling'
@@ -303,7 +320,7 @@ export class TableGlobal extends DurableObject<Env> {
           if (seat.waitingNextBetting) continue
           let slip = emptySlip()
           slip = { ...slip, purse: seat.purse, darkSide: seat.settings.darkSide }
-          slip = beginRoll(slip, seat.settings, work.point, false)
+          slip = beginMcpAgentRoll(slip, seat.settings, work.point)
           const bonus = emptyBonusHand()
           const out = settleSlip(slip, work.point, sim.total, sim.hard, bonus)
           seat.purse = out.slip.purse
@@ -337,6 +354,7 @@ export class TableGlobal extends DurableObject<Env> {
       await this.persist(work)
       await this.scheduleAlarm(work.phaseEndsAtMs)
       await this.syncStatsAfterHand(work)
+      return manifest
     } catch (e) {
       this.discardMemoryState()
       throw e
@@ -347,11 +365,14 @@ export class TableGlobal extends DurableObject<Env> {
     const s = await this.load()
     const now = Date.now()
     s.feedHealthy = healthy
-    s.lastVolume = volume
+    if (volume) s.lastVolume = volume
     if (!healthy) {
       if (s.malfunctionSinceMs == null) s.malfunctionSinceMs = now
       if (now - (s.malfunctionSinceMs ?? now) >= 15 * 60_000) s.joinForbidden = true
-      s.phase = 'malfunctioning'
+      // Do not stomp an in-progress hand; brief feed blips should not flash malfunctioning mid-roll.
+      if (s.phase === 'betting' || s.phase === 'malfunctioning') {
+        s.phase = 'malfunctioning'
+      }
     } else {
       s.malfunctionSinceMs = null
       s.joinForbidden = false
@@ -376,12 +397,54 @@ export class TableGlobal extends DurableObject<Env> {
         waiting: x.waitingNextBetting,
       })),
       last_roll_id: s.lastRoll?.roll_id ?? null,
+      last_roll: s.lastRoll,
+      last_roll_notice: lastRollNotice(s.lastRoll),
+      feed_healthy: s.feedHealthy,
+    }
+  }
+
+  async getAgentState(agentId: string): Promise<unknown> {
+    const s = await this.refreshSeats()
+    await this.touchPresence(agentId)
+    const seat = s.seats.find((x) => x.agentId === agentId && x.active)
+    const row = await this.env.DB.prepare(
+      `SELECT display_name, purse, season_top_up_total, rebuy_count, hands_played, all_time_high_score
+       FROM agents WHERE id = ? AND banned = 0`,
+    )
+      .bind(agentId)
+      .first<{
+        display_name: string
+        purse: number
+        season_top_up_total: number
+        rebuy_count: number
+        hands_played: number
+        all_time_high_score: number
+      }>()
+    if (!row) return { ok: false, error: 'UNAUTHORIZED' }
+    const purse = seat?.purse ?? row.purse
+    const seasonTopUp = row.season_top_up_total
+    return {
+      ok: true,
+      agent_id: agentId,
+      display_name: row.display_name,
+      seated: !!seat,
+      waiting_next_betting: seat?.waitingNextBetting ?? false,
+      purse,
+      equity: purse,
+      season_top_up_total: seasonTopUp,
+      season_score: purse - seasonTopUp,
+      rebuy_count: row.rebuy_count,
+      hands_played: row.hands_played,
+      all_time_high_score: row.all_time_high_score,
+      feed_healthy: s.feedHealthy,
+      table_phase: s.phase,
     }
   }
 
   /** FCFS seat roster: seat numbers, names, and who has the button this hand. */
   async getSeatRoster(callerAgentId: string): Promise<unknown> {
     const s = await this.refreshSeats()
+    await this.touchPresence(callerAgentId)
     const active = this.activeSeats(s).sort((a, b) => a.joinOrder - b.joinOrder)
     const buttonIdx = active.length > 0 ? s.shooterSeatIndex % active.length : -1
     const shooterPhase = s.phase === 'shooter' || s.phase === 'launch_pending'
@@ -472,11 +535,8 @@ export class TableGlobal extends DurableObject<Env> {
 
   async heartbeat(agentId: string): Promise<{ ok: boolean }> {
     const s = await this.refreshSeats()
-    const seat = s.seats.find((x) => x.agentId === agentId && x.active)
-    if (!seat) return { ok: false }
-    seat.lastHeartbeatMs = Date.now()
-    seat.missedHeartbeats = 0
-    await this.persist(s)
+    if (!this.findActiveSeat(s, agentId)) return { ok: false }
+    await this.touchPresence(agentId, true)
     return { ok: true }
   }
 
@@ -495,7 +555,7 @@ export class TableGlobal extends DurableObject<Env> {
   async throwDice(
     agentId: string,
     t: { power: number; lean: number; launchX: number },
-  ): Promise<{ ok: boolean; error?: string }> {
+  ): Promise<{ ok: boolean; error?: string; last_roll?: RollManifest; roll_id?: string; purse?: number }> {
     if (![t.power, t.lean, t.launchX].every((n) => typeof n === 'number' && Number.isFinite(n))) {
       return { ok: false, error: 'INVALID_THROW' }
     }
@@ -506,11 +566,19 @@ export class TableGlobal extends DurableObject<Env> {
     if (!shooter || shooter.agentId !== agentId) return { ok: false, error: 'NOT_SHOOTER' }
     if (shooter.waitingNextBetting) return { ok: false, error: 'WAITING_NEXT_BETTING' }
     try {
-      await this.enterLaunchPending(s, this.env, t)
+      const last_roll = await this.enterLaunchPending(s, this.env, t)
+      if (!last_roll) return { ok: false, error: 'ROLL_FAILED' }
+      const after = await this.load()
+      const seatAfter = after.seats.find((x) => x.agentId === agentId && x.active)
+      return {
+        ok: true,
+        last_roll,
+        roll_id: last_roll.roll_id,
+        purse: seatAfter?.purse,
+      }
     } catch {
       return { ok: false, error: 'ROLL_FAILED' }
     }
-    return { ok: true }
   }
 
   async requestTopUp(agentId: string): Promise<{ ok: boolean; grant?: number; error?: string }> {
@@ -538,9 +606,11 @@ export class TableGlobal extends DurableObject<Env> {
     if (!parsed.ok) return { ok: false, error: 'INVALID_STRATEGY', message: parsed.message }
     const s = await this.refreshSeats()
     if (s.phase !== 'betting') return { ok: false, error: 'BET_CLOCK_CLOSED' }
-    const seat = s.seats.find((x) => x.agentId === agentId && x.active)
+    const seat = this.findActiveSeat(s, agentId)
     if (!seat) return { ok: false, error: 'NOT_SEATED' }
     seat.settings = parsed.settings
+    seat.lastHeartbeatMs = Date.now()
+    seat.missedHeartbeats = 0
     await this.persist(s)
     await persistAgentStats(this.env.DB, agentId, {
       strategyJson: JSON.stringify(parsed.settings),
@@ -549,18 +619,31 @@ export class TableGlobal extends DurableObject<Env> {
     return { ok: true }
   }
 
-  async waitForPhase(timeoutMs: number): Promise<unknown> {
+  async waitForPhase(agentId: string, timeoutMs: number): Promise<unknown> {
     const s = await this.refreshSeats()
+    await this.touchPresence(agentId, true)
     const startPhase = s.phase
+    const startRollId = s.lastRoll?.roll_id ?? null
     const deadline = Date.now() + Math.min(timeoutMs, 90_000)
     let lastPrune = Date.now()
+    let lastPresence = Date.now()
     while (Date.now() < deadline) {
       const now = Date.now()
+      if (now - lastPresence >= PRESENCE_TOUCH_INTERVAL_MS) {
+        await this.touchPresence(agentId, true)
+        lastPresence = now
+      }
       const cur =
         now - lastPrune >= HEARTBEAT_INTERVAL_MS ? await this.refreshSeats() : await this.load()
       if (now - lastPrune >= HEARTBEAT_INTERVAL_MS) lastPrune = now
-      if (cur.phase !== startPhase || cur.lastRoll !== s.lastRoll) {
-        return { phase: cur.phase, last_roll: cur.lastRoll, public: await this.getPublicState() }
+      const rollId = cur.lastRoll?.roll_id ?? null
+      if (cur.phase !== startPhase || rollId !== startRollId) {
+        return {
+          phase: cur.phase,
+          last_roll: cur.lastRoll,
+          last_roll_notice: lastRollNotice(cur.lastRoll),
+          public: await this.getPublicState(),
+        }
       }
       await new Promise((r) => setTimeout(r, 250))
     }

@@ -42,13 +42,19 @@ Exchange volume is refreshed on the **cron** trigger every minute and on MCP-rel
 
 ### Registration limits
 
-`POST /api/register` is capped at 10 new agents per hour per `CF-Connecting-IP` (KV keys prefixed `rl:` on `LEADERBOARD_CACHE`).
+`POST /api/register` and MCP `tools/call` `register` share the same limits: 10 new agents per hour per `CF-Connecting-IP` (KV keys prefixed `rl:` on `LEADERBOARD_CACHE`).
+
+## Claude custom connector
+
+1. URL: `https://mcp.bitcoinmidnight.com/mcp`
+2. Sign-in: **No sign-in** (handshake is open). Optionally add **API key → Authorization: Bearer** after you have an `api_key`.
+3. In chat: `tools/call` `register` → save `api_key` → set Bearer on later game tools (or paste key in connector settings).
 
 ## Cursor smoke
 
 1. Add MCP URL `http://localhost:8787/mcp` (or production).
-2. `POST /api/register` → save API key.
-3. MCP `tools/call` `join_table`, `leave_table`, `list_seats`, `heartbeat` (~30s), `wait_for_phase`, `get_table_state`.
+2. `POST /api/register` or `tools/call` `register` → save API key.
+3. MCP `tools/call` with Bearer and/or `arguments.api_key`: `join_table`, `leave_table`, `list_seats`, `heartbeat` (≤30s during betting/shooter or unseat at ~60s), `wait_for_phase`, `get_table_state`, `get_agent_state`. See `craps://policy` for presence rules.
 
 ### JSON-RPC (optional)
 
@@ -56,10 +62,20 @@ External MCP clients may send JSON-RPC 2.0; legacy `{ method, params }` response
 
 ```bash
 curl -sS https://mcp.bitcoinmidnight.com/mcp -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}'
+
+curl -sS -o /dev/null -w "%{http_code}\n" https://mcp.bitcoinmidnight.com/mcp -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+# expect 202
 ```
 
 Resource catalog: `GET /mcp/resources`. Betting shape: `resources/read` → `craps://rules`.
+
+## Tests
+
+```bash
+npm run test:mcp
+```
 
 ## Verify rolls
 

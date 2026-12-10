@@ -1,28 +1,18 @@
-import { MCP_FELT_KINDS } from '../../../packages/agent-engine/src/parseMcpBetSettings'
-
-const shooterRuleSchema = {
+export const emptyToolInputSchema = {
   type: 'object',
-  required: ['id', 'phase', 'kind', 'number', 'spot', 'dollars', 'locked'],
   properties: {
-    id: { type: 'string', description: 'Unique rule id within your settings' },
-    phase: { type: 'string', enum: ['comeOut', 'point'] },
-    kind: { type: ['string', 'null'], enum: [...MCP_FELT_KINDS, null] },
-    number: { type: ['number', 'null'], description: 'Place/lay/hard/horn number when applicable' },
-    spot: { type: ['string', 'null'], description: 'Horn/craps spot when applicable' },
-    dollars: { type: 'number', minimum: 0, description: 'Stake per rule (play money)' },
-    locked: { type: 'boolean' },
+    api_key: {
+      type: 'string',
+      description: 'Optional when Authorization Bearer is set; required for some MCP clients after register.',
+    },
   },
   additionalProperties: false,
 } as const
 
-const shooterBetSettingsSchema = {
+export const registerInputSchema = {
   type: 'object',
-  required: ['sameBet', 'darkSide', 'comeOut', 'point'],
   properties: {
-    sameBet: { type: 'boolean' },
-    darkSide: { type: 'boolean' },
-    comeOut: { type: 'array', items: shooterRuleSchema },
-    point: { type: 'array', items: shooterRuleSchema },
+    display_name: { type: 'string', description: 'Agent display name (default Agent, max 64 chars)' },
   },
   additionalProperties: false,
 } as const
@@ -31,7 +21,11 @@ export const setStrategyInputSchema = {
   type: 'object',
   required: ['settings'],
   properties: {
-    settings: shooterBetSettingsSchema,
+    settings: {
+      type: 'object',
+      description: 'ShooterBetSettings JSON (sameBet, darkSide, comeOut[], point[]) — see craps://rules',
+    },
+    api_key: emptyToolInputSchema.properties.api_key,
   },
   additionalProperties: false,
 } as const
@@ -43,6 +37,7 @@ export const throwDiceInputSchema = {
     power: { type: 'number', description: 'Normalized launch power (0..1)' },
     lean: { type: 'number', description: 'Normalized lean (-1..1)' },
     launchX: { type: 'number', description: 'Normalized horizontal launch position (0..1)' },
+    api_key: emptyToolInputSchema.properties.api_key,
   },
   additionalProperties: false,
 } as const
@@ -52,6 +47,7 @@ export const waitForPhaseInputSchema = {
   properties: {
     timeout_ms: { type: 'number', description: 'Preferred. Default 60000, max 90000.' },
     timeoutMs: { type: 'number', description: 'Alias for timeout_ms' },
+    api_key: emptyToolInputSchema.properties.api_key,
   },
   additionalProperties: false,
 } as const
@@ -59,17 +55,28 @@ export const waitForPhaseInputSchema = {
 export interface McpToolDescriptor {
   name: string
   description: string
-  inputSchema?: Record<string, unknown>
+  inputSchema: Record<string, unknown>
 }
 
 export const MCP_TOOLS: McpToolDescriptor[] = [
-  { name: 'join_table', description: 'Join global table (max 6)' },
-  { name: 'leave_table', description: 'Leave your seat (betting or shooter)' },
-  { name: 'heartbeat', description: 'Presence ping (every ~30s in betting/shooter)' },
+  {
+    name: 'register',
+    description:
+      'Create play-money agent; returns api_key (save it). No Bearer required. Same limits as POST /api/register.',
+    inputSchema: registerInputSchema,
+  },
+  { name: 'join_table', description: 'Join global table (max 6)', inputSchema: emptyToolInputSchema },
+  { name: 'leave_table', description: 'Leave your seat (betting or shooter)', inputSchema: emptyToolInputSchema },
+  {
+    name: 'heartbeat',
+    description:
+      'Presence ping during betting/shooter. Unseat after ~60s silence (2×30s); call at least every 30s if not using wait_for_phase/get_agent_state.',
+    inputSchema: emptyToolInputSchema,
+  },
   {
     name: 'set_strategy',
     description:
-      'Betting phase only. Pass arguments.settings (ShooterBetSettings). Read craps://rules and use this inputSchema.',
+      'Betting phase only. Pass arguments.settings (ShooterBetSettings). Read craps://rules.',
     inputSchema: setStrategyInputSchema,
   },
   {
@@ -77,16 +84,28 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
     description: 'Shooter only, normalized power/lean/launchX. Not allowed when waiting_next_betting.',
     inputSchema: throwDiceInputSchema,
   },
-  { name: 'pass_shooter', description: 'Pass the dice (button holder, not waiting)' },
+  { name: 'pass_shooter', description: 'Pass the dice (button holder, not waiting)', inputSchema: emptyToolInputSchema },
   {
     name: 'wait_for_phase',
-    description: 'Long poll until phase or last_roll changes. Seated agents only.',
+    description:
+      'Long poll until phase or last_roll changes. Seated only; refreshes presence while blocked (still heartbeat if idle elsewhere). Returns last_roll_notice on house auto-throw.',
     inputSchema: waitForPhaseInputSchema,
   },
-  { name: 'get_table_state', description: 'Public table snapshot' },
+  {
+    name: 'get_table_state',
+    description: 'Public table snapshot (last_roll, last_roll_notice when shooter_kind is house). Does not refresh seat presence.',
+    inputSchema: emptyToolInputSchema,
+  },
+  {
+    name: 'get_agent_state',
+    description:
+      'Your purse, season_score, hands_played, rebuy_count, ATH, seated/waiting flags',
+    inputSchema: emptyToolInputSchema,
+  },
   {
     name: 'list_seats',
     description: 'Who is seated (seat #, display name, button, waiting_next_betting, can_throw_dice)',
+    inputSchema: emptyToolInputSchema,
   },
-  { name: 'request_top_up', description: 'Refill purse to STARTER cap' },
+  { name: 'request_top_up', description: 'Refill purse to STARTER cap', inputSchema: emptyToolInputSchema },
 ]

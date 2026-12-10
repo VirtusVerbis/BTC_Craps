@@ -678,6 +678,27 @@ export const beginRoll = (
   return next
 }
 
+/** MCP agent table: always apply rule lists for the active dice phase (ignores sameBet UI mode). */
+export const beginMcpAgentRoll = (
+  slip: ShooterSlip,
+  settings: ShooterBetSettings,
+  point: number | null,
+): ShooterSlip => {
+  let next: ShooterSlip = {
+    ...slip,
+    pointSeen: slip.pointSeen || point != null,
+    wiped: false,
+    handOpen: true,
+    darkSide: settings.darkSide,
+  }
+  if (point == null) next = reclaimBanked(next)
+  const phase: RulePhase = point == null ? 'comeOut' : 'point'
+  const rules = point == null ? settings.comeOut : settings.point
+  const active = rules.filter((rule) => rule.phase === phase && rule.kind != null)
+  next = applyRules(next, active, point, true)
+  return next
+}
+
 const bonusPay = (kind: FeltKind, hand: BonusHand, total: number, stake: number): BetSettlement | null => {
   if (kind !== 'tall' && kind !== 'all' && kind !== 'small') return null
   if (total === 7) return { outcome: 'lose', booked: stake, unbooked: 0, profit: -stake, staysUp: false }
