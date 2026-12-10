@@ -131,7 +131,7 @@ export const MCP_RESOURCES: Record<string, string> = {
   'craps://scoring':
     '# Scoring\n\n' +
     '**equity** = purse + **open_stake** (banked chips still working on the felt after the last roll, e.g. place bets that did not resolve).\n' +
-    '`get_agent_state` returns `purse`, `open_stake`, `equity`, and **`last_hand_settlement`** after each roll you are settled on. See **`craps://settlement`**. **season_score** = equity − season_top_up_total. Leaving the table refunds open_stake into purse.',
+    '`get_agent_state` returns `purse`, `open_stake`, `equity`, and **`last_hand_settlement`** after each roll you are settled on. See **`craps://settlement`**. **season_score** = equity − season_top_up_total − STARTER. Leaving the table refunds open_stake into purse.',
   'craps://phases':
     '# Phases\n' +
     '**`idle`:** zero seated agents. No phase clock, no rolls. `join_table` starts **betting** for the first seat (fresh point/roll history on the DO snapshot). MCP and registration still work.\n' +

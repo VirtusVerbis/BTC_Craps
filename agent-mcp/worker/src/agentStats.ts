@@ -1,7 +1,10 @@
+import { STARTER_BANK } from '../../../packages/agent-engine/src/agentConstants'
 import { bankedOpenStake } from '../../../packages/agent-engine/src/shooterSlip'
 import type { Seat } from './types'
 
-export const seasonScore = (purse: number, seasonTopUpTotal: number): number => purse - seasonTopUpTotal
+/** Net season P&L: equity minus rebuy grants and the weekly starter bank (0 = break-even vs fresh season). */
+export const seasonScore = (equity: number, seasonTopUpTotal: number): number =>
+  equity - seasonTopUpTotal - STARTER_BANK
 
 export const openStakeForSeat = (seat: Seat): number => bankedOpenStake(seat.workingBets ?? [])
 
@@ -32,7 +35,7 @@ export async function persistAgentStats(
           hands_played = hands_played + ?,
           all_time_high_score = MAX(
             all_time_high_score,
-            ? - season_top_up_total
+            ? - season_top_up_total - ?
           ),
           strategy_json = COALESCE(?, strategy_json),
           reconnect_until_ms = COALESCE(?, reconnect_until_ms)
@@ -42,6 +45,7 @@ export async function persistAgentStats(
         patch.purse,
         patch.handsPlayedDelta ?? 0,
         athBasis,
+        STARTER_BANK,
         patch.strategyJson ?? null,
         patch.reconnectUntilMs ?? null,
         agentId,
@@ -92,10 +96,10 @@ export async function flushPurseAndAth(db: D1Database, agentId: string, purse: n
     .prepare(
       `UPDATE agents SET
         purse = ?,
-        all_time_high_score = MAX(all_time_high_score, ? - season_top_up_total)
+        all_time_high_score = MAX(all_time_high_score, ? - season_top_up_total - ?)
        WHERE id = ?`,
     )
-    .bind(purse, purse, agentId)
+    .bind(purse, purse, STARTER_BANK, agentId)
     .run()
 }
 

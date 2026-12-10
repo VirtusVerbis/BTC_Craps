@@ -35,14 +35,16 @@ import { simulateRoll } from '../../../packages/agent-engine/src/rollSim'
 import type { Env, Seat, TablePhase } from './types'
 import type { VolumeSnapshot } from '../../../packages/agent-engine/src/manifest'
 import {
+  equityForSeat,
   flushPurseAndAth,
   invalidateLeaderboardCache,
   loadAgentPurse,
+  openStakeForSeat,
   persistAgentStats,
+  seasonScore,
 } from './agentStats'
 import { volumeForRoll } from './volumeForRoll'
 import { lastRollNotice, PRESENCE_TOUCH_INTERVAL_MS } from './tablePresence'
-import { equityForSeat, openStakeForSeat } from './agentStats'
 import { lastRollSettled, type SeatLastHand } from './seatSettlement'
 import { nextRollsOnPoint, nextTablePoint, shooterIndexFor, shouldPassButton } from './tableShooter'
 
@@ -609,7 +611,7 @@ export class TableGlobal extends DurableObject<Env> {
       open_stake,
       equity,
       season_top_up_total: seasonTopUp,
-      season_score: equity - seasonTopUp,
+      season_score: seasonScore(equity, seasonTopUp),
       rebuy_count: row.rebuy_count,
       hands_played: row.hands_played,
       all_time_high_score: row.all_time_high_score,

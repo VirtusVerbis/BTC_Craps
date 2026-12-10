@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { STARTER_BANK } from '../../../packages/agent-engine/src/agentConstants'
 import { equityForSeat, seasonScore } from './agentStats'
 import type { Seat } from './types'
 import { defaultBetSettings } from '../../../packages/agent-engine/src/shooterSlip'
@@ -18,8 +19,12 @@ const seat = (purse: number): Seat => ({
 })
 
 describe('agentStats', () => {
-  it('seasonScore subtracts top-ups', () => {
-    expect(seasonScore(500_000_000, 100)).toBe(499_999_900)
+  it('seasonScore is zero at starter with no top-ups', () => {
+    expect(seasonScore(STARTER_BANK, 0)).toBe(0)
+  })
+
+  it('seasonScore subtracts top-ups and starter baseline', () => {
+    expect(seasonScore(STARTER_BANK + 50, 100)).toBe(-50)
   })
 
   it('equityForSeat adds open working stake', () => {

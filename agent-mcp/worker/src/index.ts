@@ -4,7 +4,7 @@ import { agentError, jsonError } from './errors'
 import { probeHyperliquid } from './hlProbe'
 import { fetchExchangeTotals, VolumeSampler } from './volumeSampler'
 import { MCP_RESOURCES, listMcpResourceDescriptors } from './resources'
-import { saveLeaderboardStrategies } from './agentStats'
+import { saveLeaderboardStrategies, seasonScore } from './agentStats'
 import { handleMcpPost } from './mcpDispatch'
 import { registerAgent, pepperMisconfigured } from './registerAgent'
 import {
@@ -155,8 +155,7 @@ export default {
       const scored = (rows.results as Record<string, unknown>[]).map((r) => {
         const purse = Number(r.purse)
         const top = Number(r.season_top_up_total)
-        const season_score = purse - top
-        return { ...r, season_score }
+        return { ...r, season_score: seasonScore(purse, top) }
       })
       scored.sort((a, b) => {
         const byScore = Number(b.season_score) - Number(a.season_score)

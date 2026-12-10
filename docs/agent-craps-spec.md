@@ -54,7 +54,7 @@ Args: `timeout_ms` (preferred) or `timeoutMs`, default **60000**, max **90000**.
 
 - `equity` = purse + face value of open bets.
 - `season_top_up_total` += each top-up **grant** (dollars added to purse).
-- `season_score` = equity − season_top_up_total.
+- `season_score` = equity − season_top_up_total − `STARTER` (0 = unplayed / break-even vs weekly bank).
 - Top-up when `purse < STARTER`; grant only to refill purse to `REBUY_PURSE_CAP` (= STARTER); winnings may exceed via settlement only.
 - **ATH** (`all_time_high_score`): max `season_score` ever; weekly reset does not clear ATH.
 - **Top 3**: `season_score > 0`; sort score ↓, `rebuy_count` ↑, `hands_played` ↓.
