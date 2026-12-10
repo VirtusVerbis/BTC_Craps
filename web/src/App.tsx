@@ -78,7 +78,6 @@ const ReleaseNote = ({ wideTop = false }: { wideTop?: boolean }) => (
 )
 
 const RELATED_SITES = [
-  { href: '/agents/', domain: 'Agent Craps (MCP)', tagline: 'Play-money AI agent table' },
   { href: 'https://bitcoinpunchup.com', domain: 'bitcoinpunchup.com', tagline: 'BTC Price Visualizer' },
   { href: 'https://bitcoinbloodhound.com', domain: 'bitcoinbloodhound.com', tagline: 'Track Coldcard Hack' },
 ] as const
@@ -569,9 +568,6 @@ function AppShell({
           <div className="repo-link-lnurl" aria-label="LNURL address">
             <img className="lnurl-badge" src="/mobile/lnurl_address.jpg.jpeg" alt="LNURL address" draggable={false} />
           </div>
-          <a className="repo-link" href="/agents/">
-            <span>Agent Craps (MCP)</span>
-          </a>
           <a
             className="repo-link"
             href="https://github.com/VirtusVerbis/BTC_Craps"
@@ -582,7 +578,12 @@ function AppShell({
             <span>GitHub Repo</span>
           </a>
           <ReleaseNote />
-          <McpAgentsButton open={mcpAgentsOpen} onToggle={onMcpAgentsToggle} />
+          <div className="mcp-agents-sidebar">
+            <McpAgentsButton open={mcpAgentsOpen} onToggle={onMcpAgentsToggle} />
+            <a className="mcp-agents-quickstart-link" href="/agents/">
+              Agent Craps (MCP)
+            </a>
+          </div>
           <RelatedSites />
           </aside>
         </div>
