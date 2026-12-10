@@ -388,6 +388,44 @@ describe('shooter slip', () => {
     expect(slip.bets.some((bet) => bet.kind === 'pass' || bet.kind === 'dont')).toBe(false)
   })
 
+  it('keeps place through come-out beginRoll without refunding to purse', () => {
+    const placeMin = red + SHOOTER_WHITE
+    const settings = withLockedRule({
+      sameBet: true,
+      darkSide: false,
+      comeOut: [
+        {
+          id: 'locked-pass',
+          phase: 'comeOut',
+          kind: 'pass',
+          number: null,
+          spot: null,
+          dollars: red,
+          locked: true,
+        },
+      ],
+      point: [
+        {
+          id: 'place-6',
+          phase: 'point',
+          kind: 'place',
+          number: 6,
+          spot: null,
+          dollars: placeMin,
+          locked: false,
+        },
+      ],
+    })
+    let slip = beginRoll(emptySlip(), settings, 4)
+    slip = settleSlip(slip, 4, 5, false).slip
+    slip = settleSlip(slip, 4, 4, false).slip
+    const purseBefore = slip.purse
+    expect(slip.bets.some((b) => b.kind === 'place' && b.number === 6)).toBe(true)
+    slip = beginRoll(slip, settings, null)
+    expect(slip.bets.some((b) => b.kind === 'place' && b.number === 6)).toBe(true)
+    expect(slip.purse).toBe(purseBefore - red)
+  })
+
   it('keeps a bank that still has chips and opens a fresh one otherwise', () => {
     const live = { ...emptySlip(), snapshot: true, purse: red, bets: [{ id: 'p', kind: 'pass' as const, number: null, spot: null, dollars: red, preset: red, banked: true }] }
     expect(openSnapshot(live).purse).toBe(red)

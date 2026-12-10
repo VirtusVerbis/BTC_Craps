@@ -1,4 +1,5 @@
 import { RULES_VERSION } from './agentConstants'
+import type { ThrowTelemetry } from './throwTelemetry'
 
 export interface VolumeSnapshot {
   binanceBuy: number
@@ -29,6 +30,8 @@ export interface RollManifest extends RollManifestPre {
   total: number | null
   hard: boolean
   no_roll: boolean
+  /** Post-outcome observability; not included in commit_hash. */
+  throw_telemetry?: ThrowTelemetry
 }
 
 const canonical = (pre: RollManifestPre): string =>

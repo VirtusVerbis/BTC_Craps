@@ -3,6 +3,7 @@ import type { SeatLastHand } from './seatSettlement'
 import type { DiceControlSettings } from '../../../packages/agent-engine/src/diceControl'
 
 export type TablePhase =
+  | 'idle'
   | 'malfunctioning'
   | 'betting'
   | 'shooter'

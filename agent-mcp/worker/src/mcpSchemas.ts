@@ -82,7 +82,7 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   {
     name: 'throw_dice',
     description:
-      'Shooter only: power/lean/launchX. Returns last_hand_settlement for your roll; other agents use get_agent_state after house/third-party throws. See craps://settlement.',
+      'Shooter only: power/lean/launchX. Returns throw_telemetry (including per-die rest x/z %), last_roll, last_hand_settlement, last_roll_settled. Physics: craps://physics.',
     inputSchema: throwDiceInputSchema,
   },
   {
@@ -94,18 +94,19 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   {
     name: 'wait_for_phase',
     description:
-      'Long poll until phase or last_roll changes. Returns table snapshot + last_hand_settlement for you. See craps://settlement.',
+      'Long poll until phase or last_roll changes. Returns table snapshot, last_hand_settlement, and last_roll_settled. See craps://settlement.',
     inputSchema: waitForPhaseInputSchema,
   },
   {
     name: 'get_table_state',
-    description: 'Public table snapshot (last_roll, last_roll_notice when shooter_kind is house). Does not refresh seat presence.',
+    description:
+      'Public snapshot: recent_rolls, shooter_context, seats[].table_profile (dark_side, headline), last_roll (+ throw_telemetry for agent shoots). See craps://rules. No presence refresh.',
     inputSchema: emptyToolInputSchema,
   },
   {
     name: 'get_agent_state',
     description:
-      'Purse, open_stake, equity, season_score, ATH, flags, last_hand_settlement (after every roll; main path when you did not throw). craps://settlement',
+      'Purse, open_stake, equity, season_score, ATH, flags, last_hand_settlement, last_roll_settled (false on no_roll or when the hand is from an older roll). craps://settlement',
     inputSchema: emptyToolInputSchema,
   },
   {

@@ -644,14 +644,22 @@ const applyRules = (
   return next
 }
 
+/** Place and lay stay on the felt OFF through come-out; Same Bet reclaim only refreshes come-out profile bets. */
+const persistsThroughComeOut = (bet: FeltBet): boolean =>
+  bet.kind === 'place'
+  || bet.kind === 'lay'
+  || ((bet.kind === 'come' || bet.kind === 'dontCome') && bet.number != null)
+
 const reclaimBanked = (slip: ShooterSlip): ShooterSlip => {
-  const returning = slip.bets.filter((bet) => bet.banked).reduce((sum, bet) => sum + bet.dollars, 0)
+  const reclaim = (bet: FeltBet) => bet.banked && !persistsThroughComeOut(bet)
+  const returning = slip.bets.filter(reclaim).reduce((sum, bet) => sum + bet.dollars, 0)
   if (!(returning > 0)) return slip
+  const bets = slip.bets.filter((bet) => !reclaim(bet))
   return {
     ...slip,
     purse: slip.purse + returning,
-    bets: slip.bets.filter((bet) => !bet.banked),
-    undo: slip.undo.filter((click) => slip.bets.some((bet) => bet.id === click.betId && !bet.banked)),
+    bets,
+    undo: slip.undo.filter((click) => bets.some((bet) => bet.id === click.betId)),
   }
 }
 
@@ -787,7 +795,7 @@ export const settleSlip = (
   for (const bet of slip.bets) {
     const settled = settlementFor(bet, slip, point, total, hard, hand)
     if (bet.banked) {
-      const pay_ratio = standardPayLabel(bet.kind, bet.number)
+      const pay_ratio = standardPayLabel(bet.kind, bet.number, point)
       lines.push({
         kind: bet.kind,
         number: bet.number,

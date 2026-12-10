@@ -2,6 +2,7 @@ import { DurableObject } from 'cloudflare:workers'
 import {
   BET_CLOCK_MS,
   FEED_STALE_MS,
+  RULES_VERSION,
   HEARTBEAT_INTERVAL_MS,
   HEARTBEAT_MISSES_ALLOWED,
   LAUNCH_PENDING_MS,
@@ -25,6 +26,11 @@ import {
   type RollManifest,
   type RollManifestPre,
 } from '../../../packages/agent-engine/src/manifest'
+import {
+  buildSeatTableProfile,
+  RECENT_ROLLS_MAX,
+  type RecentRollSummary,
+} from '../../../packages/agent-engine/src/mcpTableSnapshot'
 import { simulateRoll } from '../../../packages/agent-engine/src/rollSim'
 import type { Env, Seat, TablePhase } from './types'
 import type { VolumeSnapshot } from '../../../packages/agent-engine/src/manifest'
@@ -37,13 +43,16 @@ import {
 import { volumeForRoll } from './volumeForRoll'
 import { lastRollNotice, PRESENCE_TOUCH_INTERVAL_MS } from './tablePresence'
 import { equityForSeat, openStakeForSeat } from './agentStats'
-import type { SeatLastHand } from './seatSettlement'
+import { lastRollSettled, type SeatLastHand } from './seatSettlement'
+import { nextRollsOnPoint, nextTablePoint, shooterIndexFor, shouldPassButton } from './tableShooter'
 
 interface TableState {
   phase: TablePhase
   phaseEndsAtMs: number
   point: number | null
   shooterSeatIndex: number
+  /** Agent who holds the dice. The index is derived from this id so joins do not move the button. */
+  shooterAgentId?: string | null
   seats: Seat[]
   nextJoinOrder: number
   rollSeq: number
@@ -52,10 +61,29 @@ interface TableState {
   lastVolume: VolumeSnapshot | null
   lastRoll: RollManifest | null
   feedHealthy: boolean
+  recentRolls?: RecentRollSummary[]
+  rollsThisButton?: number
+  rollsOnPoint?: number
 }
 
 const freshBetSettings = (): ShooterBetSettings => defaultBetSettings()
 const defaultDice = (): DiceControlSettings => ({ ...DEFAULT_DICE_CONTROL })
+
+const normalizeTableState = (s: TableState): TableState => {
+  if (!s.recentRolls) s.recentRolls = []
+  if (s.rollsThisButton == null) s.rollsThisButton = 0
+  if (s.rollsOnPoint == null) s.rollsOnPoint = 0
+  if (s.shooterAgentId === undefined) {
+    const active = s.seats.filter((seat) => seat.active).sort((a, b) => a.joinOrder - b.joinOrder)
+    if (active.length === 0) s.shooterAgentId = null
+    else {
+      const n = active.length
+      const idx = ((s.shooterSeatIndex % n) + n) % n
+      s.shooterAgentId = active[idx]!.agentId
+    }
+  }
+  return s
+}
 
 export class TableGlobal extends DurableObject<Env> {
   private state: TableState | null = null
@@ -76,14 +104,15 @@ export class TableGlobal extends DurableObject<Env> {
     if (this.state) return this.state
     const stored = await this.ctx.storage.get<TableState>('table')
     if (stored) {
-      this.state = stored
-      return stored
+      this.state = normalizeTableState(stored)
+      return this.state
     }
-    const fresh: TableState = {
-      phase: 'betting',
-      phaseEndsAtMs: Date.now() + BET_CLOCK_MS,
+    const fresh: TableState = normalizeTableState({
+      phase: 'idle',
+      phaseEndsAtMs: 0,
       point: null,
       shooterSeatIndex: 0,
+      shooterAgentId: null,
       seats: [],
       nextJoinOrder: 0,
       rollSeq: 0,
@@ -92,11 +121,47 @@ export class TableGlobal extends DurableObject<Env> {
       lastVolume: null,
       lastRoll: null,
       feedHealthy: true,
-    }
+    })
     this.state = fresh
     await this.persist(fresh)
-    await this.scheduleAlarm(fresh.phaseEndsAtMs)
     return fresh
+  }
+
+  private async cancelAlarm(): Promise<void> {
+    await this.ctx.storage.deleteAlarm()
+  }
+
+  /** No seated agents: stop clocks and house rolls until someone joins. */
+  private async enterIdle(s: TableState): Promise<void> {
+    s.phase = 'idle'
+    s.phaseEndsAtMs = 0
+    s.point = null
+    s.rollsOnPoint = 0
+    s.rollsThisButton = 0
+    s.shooterSeatIndex = 0
+    s.shooterAgentId = null
+    s.lastRoll = null
+    s.recentRolls = []
+    await this.persist(s)
+    await this.cancelAlarm()
+  }
+
+  private async ensureIdleWhenEmpty(s: TableState): Promise<void> {
+    if (this.activeSeats(s).length > 0) return
+    if (s.phase === 'idle') {
+      await this.cancelAlarm()
+      return
+    }
+    await this.enterIdle(s)
+  }
+
+  /** First seat after idle: open betting and schedule the hand clock. */
+  private async wakeTableIfIdle(s: TableState, env: Env): Promise<void> {
+    if (this.activeSeats(s).length === 0) return
+    if (s.phase === 'malfunctioning') return
+    if (s.phase === 'idle') {
+      await this.enterBetting(s, env)
+    }
   }
 
   private async persist(s: TableState): Promise<void> {
@@ -107,6 +172,7 @@ export class TableGlobal extends DurableObject<Env> {
   private cloneState(s: TableState): TableState {
     return {
       ...s,
+      recentRolls: s.recentRolls?.map((r) => ({ ...r })),
       seats: s.seats.map((seat) => ({
         ...seat,
         workingBets: seat.workingBets?.map((b) => ({ ...b })),
@@ -114,21 +180,43 @@ export class TableGlobal extends DurableObject<Env> {
     }
   }
 
-  private publicFromState(s: TableState): Record<string, unknown> {
+  private shooterContext(s: TableState): Record<string, unknown> {
+    const active = this.activeSeats(s).sort((a, b) => a.joinOrder - b.joinOrder)
+    const buttonIdx = active.length > 0 ? s.shooterSeatIndex % active.length : -1
     return {
-      phase: s.phase,
-      phase_ends_at_ms: s.phaseEndsAtMs,
-      point: s.point,
-      join_forbidden: s.joinForbidden,
-      seats: this.activeSeats(s).map((x) => ({
-        agent_id: x.agentId,
-        display_name: x.displayName,
-        waiting: x.waitingNextBetting,
-      })),
-      last_roll_id: s.lastRoll?.roll_id ?? null,
-      last_roll: s.lastRoll,
-      last_roll_notice: lastRollNotice(s.lastRoll),
-      feed_healthy: s.feedHealthy,
+      button_seat: buttonIdx >= 0 ? buttonIdx + 1 : null,
+      button_display_name: buttonIdx >= 0 ? active[buttonIdx]!.displayName : null,
+      table_point: s.point,
+      rolls_this_button: s.rollsThisButton ?? 0,
+      rolls_on_point: s.rollsOnPoint ?? 0,
+    }
+  }
+
+  private publicFromState(s: TableState): Record<string, unknown> {
+    const normalized = normalizeTableState(s)
+    return {
+      phase: normalized.phase,
+      phase_ends_at_ms: normalized.phaseEndsAtMs,
+      point: normalized.point,
+      join_forbidden: normalized.joinForbidden,
+      recent_rolls: normalized.recentRolls ?? [],
+      shooter_context: this.shooterContext(normalized),
+      seats: this.activeSeats(normalized).map((x) => {
+        const base = {
+          agent_id: x.agentId,
+          display_name: x.displayName,
+          waiting: x.waitingNextBetting,
+        }
+        if (x.waitingNextBetting) return base
+        return {
+          ...base,
+          table_profile: buildSeatTableProfile(x.settings, openStakeForSeat(x)),
+        }
+      }),
+      last_roll_id: normalized.lastRoll?.roll_id ?? null,
+      last_roll: normalized.lastRoll,
+      last_roll_notice: lastRollNotice(normalized.lastRoll),
+      feed_healthy: normalized.feedHealthy,
     }
   }
 
@@ -145,10 +233,31 @@ export class TableGlobal extends DurableObject<Env> {
     return this.activeSeats(s).sort((a, b) => a.joinOrder - b.joinOrder)
   }
 
-  private reclampShooterIndex(s: TableState): void {
-    const n = this.activeSeats(s).length
-    if (n === 0) s.shooterSeatIndex = 0
-    else s.shooterSeatIndex = ((s.shooterSeatIndex % n) + n) % n
+  /** Keep shooterSeatIndex on shooterAgentId. If that player left, pass to the next join-order seat. */
+  private alignShooter(s: TableState): void {
+    const active = this.sortedActive(s)
+    const idx = shooterIndexFor(s.seats, s.shooterAgentId ?? null)
+    s.shooterSeatIndex = active.length === 0 ? 0 : idx
+    if (active.length === 0) {
+      s.shooterAgentId = null
+      return
+    }
+    const holder = s.shooterAgentId
+    const still = holder != null && active.some((seat) => seat.agentId === holder)
+    s.shooterAgentId = still ? holder : active[idx]!.agentId
+  }
+
+  private passButton(s: TableState): void {
+    const active = this.sortedActive(s)
+    if (active.length === 0) {
+      s.shooterSeatIndex = 0
+      s.shooterAgentId = null
+      return
+    }
+    const idx = shooterIndexFor(s.seats, s.shooterAgentId ?? null)
+    const next = (idx + 1) % active.length
+    s.shooterSeatIndex = next
+    s.shooterAgentId = active[next]!.agentId
   }
 
   private seatHasButton(s: TableState, agentId: string): boolean {
@@ -184,15 +293,15 @@ export class TableGlobal extends DurableObject<Env> {
     const limit = HEARTBEAT_INTERVAL_MS * HEARTBEAT_MISSES_ALLOWED
     let anyKicked = false
     let buttonKicked = false
+    const buttonId = s.shooterAgentId ?? null
     const kicked: Seat[] = []
     for (const seat of [...this.sortedActive(s)]) {
       if (now - seat.lastHeartbeatMs <= limit) continue
-      if (this.seatHasButton(s, seat.agentId)) buttonKicked = true
+      if (seat.agentId === buttonId) buttonKicked = true
       seat.active = false
       seat.missedHeartbeats = 0
       kicked.push(seat)
       anyKicked = true
-      this.reclampShooterIndex(s)
     }
     for (const seat of kicked) {
       const open = openStakeForSeat(seat)
@@ -205,6 +314,9 @@ export class TableGlobal extends DurableObject<Env> {
     }
     if (kicked.length > 0) await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
     if (!anyKicked) return false
+    this.alignShooter(s)
+    await this.ensureIdleWhenEmpty(s)
+    if (this.activeSeats(s).length === 0) return true
     await this.persist(s)
     if (buttonKicked && s.phase === 'shooter') {
       await this.enterLaunchPending(s, env, null)
@@ -215,6 +327,8 @@ export class TableGlobal extends DurableObject<Env> {
   private async refreshSeats(): Promise<TableState> {
     const s = await this.load()
     await this.pruneAbsentSeats(s, this.env)
+    const next = await this.load()
+    await this.ensureIdleWhenEmpty(next)
     return this.load()
   }
 
@@ -230,6 +344,10 @@ export class TableGlobal extends DurableObject<Env> {
   async alarm(): Promise<void> {
     const env = this.env
     const s = await this.refreshSeats()
+    if (s.phase === 'idle' || this.activeSeats(s).length === 0) {
+      await this.ensureIdleWhenEmpty(s)
+      return
+    }
     const now = Date.now()
     if (s.phaseEndsAtMs > now) {
       await this.scheduleAlarm(s.phaseEndsAtMs)
@@ -312,6 +430,10 @@ export class TableGlobal extends DurableObject<Env> {
     env: Env,
     agentThrow: { power: number; lean: number; launchX: number } | null,
   ): Promise<RollManifest> {
+    if (this.activeSeats(s).length === 0) {
+      await this.enterIdle(s)
+      throw new Error('commitRoll with no seated agents')
+    }
     const work = this.cloneState(s)
     const now = Date.now()
     work.phase = 'settling'
@@ -320,9 +442,15 @@ export class TableGlobal extends DurableObject<Env> {
       work.rollSeq += 1
       const roll_id = `r-${work.rollSeq}-${now}`
       const volume = volumeForRoll(work.lastVolume, now)
+      const pointBefore = work.point
+      const activeBefore = this.activeSeats(work).sort((a, b) => a.joinOrder - b.joinOrder)
+      const shooterIdxBefore =
+        activeBefore.length > 0 ? work.shooterSeatIndex % activeBefore.length : -1
+      const shooterName =
+        shooterIdxBefore >= 0 ? activeBefore[shooterIdxBefore]!.displayName : 'house'
 
       const pre: RollManifestPre = {
-        rules_version: '1.0.0',
+        rules_version: RULES_VERSION,
         roll_id,
         shot_at_ms: now,
         volume,
@@ -345,8 +473,27 @@ export class TableGlobal extends DurableObject<Env> {
         total: sim.no_roll ? null : sim.total,
         hard: sim.hard,
         no_roll: sim.no_roll,
+        ...(sim.throw_telemetry != null ? { throw_telemetry: sim.throw_telemetry } : {}),
       }
       work.lastRoll = manifest
+
+      const summary: RecentRollSummary = {
+        roll_id,
+        shot_at_ms: now,
+        shooter_display_name: shooterName,
+        shooter_kind: agentThrow ? 'agent' : 'house',
+        dice_phase: pointBefore == null ? 'comeOut' : 'point',
+        point_before: pointBefore,
+        die1: manifest.die1,
+        die2: manifest.die2,
+        total: manifest.total,
+        hard: manifest.hard,
+        no_roll: manifest.no_roll,
+      }
+      const history = work.recentRolls ?? []
+      work.recentRolls = [summary, ...history].slice(0, RECENT_ROLLS_MAX)
+
+      work.rollsThisButton = (work.rollsThisButton ?? 0) + 1
 
       if (!sim.no_roll && sim.total != null) {
         for (const seat of this.activeSeats(work)) {
@@ -370,21 +517,16 @@ export class TableGlobal extends DurableObject<Env> {
           }
           seat.lastHand = lastHand
         }
-        if (
-          work.point == null &&
-          sim.total !== 7 &&
-          sim.total >= 4 &&
-          sim.total <= 10 &&
-          sim.total !== 6 &&
-          sim.total !== 8
-        ) {
-          work.point = sim.total
-        } else if (work.point != null && sim.total === 7) {
-          work.point = null
-        } else if (work.point != null && sim.total === work.point) {
-          work.point = null
-        }
       }
+
+      work.point = nextTablePoint(pointBefore, sim.no_roll, sim.total)
+
+      work.rollsOnPoint = nextRollsOnPoint(
+        pointBefore,
+        work.point,
+        sim.no_roll,
+        work.rollsOnPoint ?? 0,
+      )
 
       await this.env.DB.prepare(
         'INSERT INTO roll_manifests (roll_id, commit_hash, manifest_json, created_at_ms) VALUES (?, ?, ?, ?)',
@@ -392,9 +534,9 @@ export class TableGlobal extends DurableObject<Env> {
         .bind(roll_id, commit_hash, JSON.stringify(manifest), now)
         .run()
 
-      const active = this.activeSeats(work)
-      if (active.length > 0) {
-        work.shooterSeatIndex = (work.shooterSeatIndex + 1) % active.length
+      if (shouldPassButton(pointBefore, { no_roll: sim.no_roll, total: sim.total })) {
+        this.passButton(work)
+        work.rollsThisButton = 0
       }
       await this.persist(work)
       await this.scheduleAlarm(work.phaseEndsAtMs)
@@ -422,7 +564,8 @@ export class TableGlobal extends DurableObject<Env> {
       s.malfunctionSinceMs = null
       s.joinForbidden = false
       if (s.phase === 'malfunctioning') {
-        await this.enterBetting(s, this.env)
+        if (this.activeSeats(s).length === 0) await this.enterIdle(s)
+        else await this.enterBetting(s, this.env)
         return
       }
     }
@@ -473,6 +616,7 @@ export class TableGlobal extends DurableObject<Env> {
       feed_healthy: s.feedHealthy,
       table_phase: s.phase,
       last_hand_settlement: seat?.lastHand ?? null,
+      last_roll_settled: lastRollSettled(s.lastRoll, seat?.lastHand),
     }
   }
 
@@ -528,6 +672,9 @@ export class TableGlobal extends DurableObject<Env> {
       returning.waitingNextBetting = waiting
       returning.missedHeartbeats = 0
       returning.lastHeartbeatMs = now
+      this.alignShooter(s)
+      await this.wakeTableIfIdle(s, this.env)
+      returning.waitingNextBetting = s.phase !== 'betting'
       await this.persist(s)
       return { ok: true }
     }
@@ -545,6 +692,10 @@ export class TableGlobal extends DurableObject<Env> {
       missedHeartbeats: 0,
       lastHeartbeatMs: now,
     })
+    this.alignShooter(s)
+    await this.wakeTableIfIdle(s, this.env)
+    const seat = this.findActiveSeat(s, agentId)
+    if (seat) seat.waitingNextBetting = s.phase !== 'betting'
     await this.persist(s)
     return { ok: true }
   }
@@ -562,12 +713,16 @@ export class TableGlobal extends DurableObject<Env> {
     }
     seat.active = false
     seat.missedHeartbeats = 0
-    this.reclampShooterIndex(s)
-    await this.persist(s)
+    this.alignShooter(s)
     const now = Date.now()
     await flushPurseAndAth(this.env.DB, agentId, seat.purse)
     await this.markReconnectGrace(agentId, now)
     await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
+    if (this.activeSeats(s).length === 0) {
+      await this.enterIdle(s)
+      return { ok: true }
+    }
+    await this.persist(s)
     if (wasButton && s.phase === 'shooter') {
       await this.enterLaunchPending(s, env, null)
     }
@@ -615,9 +770,11 @@ export class TableGlobal extends DurableObject<Env> {
         ok: true,
         last_roll,
         roll_id: last_roll.roll_id,
+        throw_telemetry: last_roll.throw_telemetry ?? null,
         purse: seatAfter?.purse,
         open_stake: seatAfter ? openStakeForSeat(seatAfter) : 0,
         last_hand_settlement: seatAfter?.lastHand ?? null,
+        last_roll_settled: lastRollSettled(after.lastRoll, seatAfter?.lastHand),
       }
     } catch {
       return { ok: false, error: 'ROLL_FAILED' }
@@ -690,6 +847,7 @@ export class TableGlobal extends DurableObject<Env> {
           last_roll: snap.lastRoll,
           last_roll_notice: lastRollNotice(snap.lastRoll),
           last_hand_settlement: this.lastHandForAgent(snap, agentId),
+          last_roll_settled: lastRollSettled(snap.lastRoll, this.lastHandForAgent(snap, agentId)),
           table,
         }
       }
@@ -701,6 +859,7 @@ export class TableGlobal extends DurableObject<Env> {
       timeout: true,
       timeout_ms_used: Math.min(timeoutMs, 90_000),
       last_hand_settlement: this.lastHandForAgent(snap, agentId),
+      last_roll_settled: lastRollSettled(snap.lastRoll, this.lastHandForAgent(snap, agentId)),
     }
   }
 }

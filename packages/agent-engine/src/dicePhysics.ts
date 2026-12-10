@@ -516,6 +516,7 @@ export const advanceThrow = (
   volume: VolumeTotals,
   metrics: StageMetrics = stageMetrics(),
   poseHook?: DicePoseHook,
+  random: () => number = Math.random,
 ): ThrowState => {
   if (state.phase === 'holding') {
     if (state.manualHold) return state
@@ -540,7 +541,7 @@ export const advanceThrow = (
             return poseHook ? poseHook(pair, dt, poseMetrics) : pair
           }
         : undefined
-    let dice = stepDice(state.dice, dtSec, metrics, Math.random, wrapped)
+    let dice = stepDice(state.dice, dtSec, metrics, random, wrapped)
     const reachZ: [number, number] = [peak0, peak1]
     if (flightMs >= DIE_MAX_FLIGHT_MS) {
       dice = dice.map((die) => (die.alive && !die.resting && !die.leaving ? forceRest(die) : die)) as [Die, Die]
@@ -579,12 +580,12 @@ export const advanceThrow = (
 
   const resultHoldMs = state.resultHoldMs ?? DIE_RESULT_HOLD_MS
   if (nowMs - state.phaseStartedMs < resultHoldMs) return state
-  const sharedX = randomSharedX()
+  const sharedX = randomSharedX(random)
   return {
     phase: 'holding',
     phaseStartedMs: nowMs,
     sharedX,
-    dice: createHoldingDice(sharedX, Math.random, state.hold),
+    dice: createHoldingDice(sharedX, random, state.hold),
     point: state.point,
     result: null,
     flightMs: 0,

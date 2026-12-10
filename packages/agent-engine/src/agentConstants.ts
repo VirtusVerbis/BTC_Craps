@@ -1,6 +1,6 @@
 import { CHIP_FACE_VALUE } from './chipBets'
 
-export const RULES_VERSION = '1.0.0'
+export const RULES_VERSION = '1.1.0'
 
 export const SHOOTER_RED = CHIP_FACE_VALUE.red
 export const STARTER_BANK = CHIP_FACE_VALUE.black * 10

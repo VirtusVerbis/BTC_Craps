@@ -7,3 +7,12 @@ export interface SeatLastHand extends McpHandSettlement {
   total: number
   hard: boolean
 }
+
+/** False when the latest roll was a no-roll or the stored hand belongs to an older roll. */
+export const lastRollSettled = (
+  lastRoll: { roll_id: string; no_roll: boolean } | null | undefined,
+  lastHand: { roll_id: string } | null | undefined,
+): boolean => {
+  if (!lastRoll || lastRoll.no_roll) return false
+  return lastHand?.roll_id === lastRoll.roll_id
+}
