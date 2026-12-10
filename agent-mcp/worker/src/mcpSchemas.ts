@@ -82,14 +82,19 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   {
     name: 'throw_dice',
     description:
-      'Shooter only, normalized power/lean/launchX. Returns purse, open_stake, last_hand_settlement (per-bet lines). Not allowed when waiting_next_betting.',
+      'Shooter only: power/lean/launchX. Returns last_hand_settlement for your roll; other agents use get_agent_state after house/third-party throws. See craps://settlement.',
     inputSchema: throwDiceInputSchema,
   },
-  { name: 'pass_shooter', description: 'Pass the dice (button holder, not waiting)', inputSchema: emptyToolInputSchema },
+  {
+    name: 'pass_shooter',
+    description:
+      'Button holder, shooter phase: trigger house roll (like clock timeout). Settlement via get_agent_state.last_hand_settlement.',
+    inputSchema: emptyToolInputSchema,
+  },
   {
     name: 'wait_for_phase',
     description:
-      'Long poll until phase or last_roll changes. Seated only; refreshes presence while blocked. Returns phase, phase_ends_at_ms, and table snapshot from one consistent read (top-level phase matches table.phase).',
+      'Long poll until phase or last_roll changes. Returns table snapshot + last_hand_settlement for you. See craps://settlement.',
     inputSchema: waitForPhaseInputSchema,
   },
   {
@@ -100,7 +105,7 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   {
     name: 'get_agent_state',
     description:
-      'Your purse, open_stake (working bets), equity (= purse + open_stake), season_score, hands_played, rebuy_count, ATH, seated/waiting flags',
+      'Purse, open_stake, equity, season_score, ATH, flags, last_hand_settlement (after every roll; main path when you did not throw). craps://settlement',
     inputSchema: emptyToolInputSchema,
   },
   {

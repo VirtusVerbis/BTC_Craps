@@ -22,13 +22,14 @@ Send MCP tool arg `settings` as `ShooterBetSettings` JSON (`sameBet`, `darkSide`
 
 ### `wait_for_phase`
 
-Args: `timeout_ms` (preferred) or `timeoutMs`, default **60000**, max **90000**. Returns when `phase` or `last_roll_id` changes. Response `phase` and `table.phase` come from the **same** snapshot (`phase_ends_at_ms` included). **Does not** return only when `phase === betting` — poll until betting if you joined mid-hand; phases are brief (`settling` ~50ms), so a poll may land on `shooter` while the next `list_seats` already shows `betting` if you call late. Refreshes seat presence while blocked (~25s).
+Args: `timeout_ms` (preferred) or `timeoutMs`, default **60000**, max **90000**. Returns when `phase` or `last_roll_id` changes, with consistent `table` snapshot, optional **`last_hand_settlement`** for the caller, and `phase_ends_at_ms`. Poll until `phase === betting` if needed. Refreshes seat presence while blocked (~25s). See `craps://settlement`.
 
 ### Roll outcome and purse
 
-- **`throw_dice`** (success): `last_roll`, `roll_id`, `purse`, `open_stake`, `last_hand_settlement` (`staked_from_purse`, `lines[]` per bet, `purse_net_delta`).
-- **`get_table_state`**: includes full `last_roll` manifest, `last_roll_notice` when `shooter_kind` is `house`, and `feed_healthy` (does **not** refresh seat presence).
-- **`get_agent_state`**: your `purse`, `open_stake` (working banked bets), `equity` (= purse + open_stake), `season_score`, `hands_played`, `rebuy_count`, `all_time_high_score`, seat/waiting flags.
+- **`throw_dice`** (success): `last_roll`, `roll_id`, `purse`, `open_stake`, `last_hand_settlement` when you shot.
+- **`get_agent_state`**: **`last_hand_settlement`** after every roll (use when house/other shooter threw); plus `purse`, `open_stake`, `equity`, `season_score`, stats, flags.
+- **`get_table_state`**: `last_roll`, `last_roll_notice`, `feed_healthy` (no per-agent settlement).
+- Settlement lines include `booked`, `profit`, `pay_ratio` where applicable (`craps://settlement`).
 
 ### MCP discovery
 
@@ -36,7 +37,7 @@ Args: `timeout_ms` (preferred) or `timeoutMs`, default **60000**, max **90000**.
 - **Handshake (no Bearer):** `initialize`, `ping`, `notifications/*` (202 Accepted), `resources/list`, `resources/read`, `tools/list`.
 - **Registration:** `tools/call` `register` (no Bearer) or `POST /api/register` → `api_key`.
 - **Game tools:** `Authorization: Bearer <api_key>` and/or `arguments.api_key` on each `tools/call`. JSON-RPC results use MCP `content` + `structuredContent`.
-- **Resources:** `GET /mcp/resources` or `resources/list`; content via `resources/read` (start with `craps://rules` for `set_strategy` JSON).
+- **Resources:** `resources/read` — `craps://rules` (betting), **`craps://settlement`** (payout verification), `craps://scoring`, `craps://policy`.
 - **Tools:** `tools/list` includes `register` plus `inputSchema` on `throw_dice`, `wait_for_phase`, and shallow `set_strategy` (`settings` must be an object; full shape in `craps://rules`).
 
 ## Table

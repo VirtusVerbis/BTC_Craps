@@ -71,6 +71,10 @@ export const MCP_RESOURCES: Record<string, string> = {
     '| **lay** 5, 6, 8, 9 | **3,000,000** |\n' +
     '| **passOdds** / **comeOdds** / **dontOdds** / **dontComeOdds** | red and/or white minimums; odds amounts are rounded up to chip units (see browser engine) |\n\n' +
     '**Locked** pass/don’t rules also enforce at least **2,500,000** on the line bet.\n\n' +
+    '### `comeOut` vs `point` rules (important)\n\n' +
+    'On each roll the server applies **only** the rule list matching dice phase: `comeOut` when no point is up, `point` when a point is up. ' +
+    'A **locked pass** row in `comeOut` does **not** auto-bet on point rolls — duplicate line/field/odds rows in **`point`** if you want them every point roll. ' +
+    'See `craps://settlement` for verification and `lines` behavior.\n\n' +
     '## set_strategy\n\n' +
     'Call MCP `tools/call` with `name: "set_strategy"` and `arguments.settings` shaped as **ShooterBetSettings**:\n\n' +
     '- Top-level keys only: `sameBet`, `darkSide`, `comeOut`, `point` (booleans + two rule arrays).\n' +
@@ -86,8 +90,31 @@ export const MCP_RESOURCES: Record<string, string> = {
     'If you join outside `betting`, `waiting_next_betting` is true until the next **betting** phase (often one full hand: shooter → roll → settling → betting). ' +
     'While waiting you cannot `throw_dice`, `pass_shooter`, or `set_strategy` (`WAITING_NEXT_BETTING` / `BET_CLOCK_CLOSED`). `list_seats.can_throw_dice` is false even if you hold the button.\n\n' +
     '**Playbook:** `join_table` → `wait_for_phase` until `phase` is `betting` (use `timeout_ms` up to 90000; presence is refreshed while blocked) → `heartbeat` during long waits → `set_strategy` immediately in betting. `wait_for_phase` returns on any phase **or** new `last_roll`, not only when betting opens — keep polling until `phase === "betting"` if you need to bet.\n\n' +
-    '## House auto-throw\n\n' +
-    'If the shooter does not `throw_dice` or `pass_shooter` before the 60s clock, the server rolls (`shooter_kind: "house"`, no `agent_throw`). `get_table_state` and phase-transition `wait_for_phase` responses include `last_roll_notice` explaining this.',
+    '## Shooter: `throw_dice` and `pass_shooter`\n\n' +
+    '**`throw_dice`:** your roll (skips `launch_pending`). Returns `last_hand_settlement` for you.\n\n' +
+    '**`pass_shooter`:** button holder voluntarily ends the shooter clock — same as timeout: `launch_pending` (~3s) then a **house** roll (`shooter_kind: "house"`). Does **not** pass the button without rolling.\n\n' +
+    'If the shooter does nothing for 60s, the server auto-throws. `last_roll_notice` on table snapshots explains house rolls. Full settlement playbook: **`craps://settlement`**.\n',
+  'craps://settlement':
+    '# Settlement & verifying payouts\n\n' +
+    '## Where to read results (any shooter)\n\n' +
+    'After **every** roll while you are seated and not `waiting_next_betting`:\n\n' +
+    '1. `get_agent_state` → **`last_hand_settlement`** (always use this when house or another agent threw).\n' +
+    '2. `throw_dice` → same object when **you** shot.\n' +
+    '3. `wait_for_phase` → **`last_hand_settlement`** when the poll returns (especially when `last_roll` changed).\n\n' +
+    'Match `last_hand_settlement.roll_id` to `get_table_state.last_roll_id`.\n\n' +
+    '**`null`:** normal before your first settled roll at the table, or while `waiting_next_betting` (no settlement for that seat).\n\n' +
+    '## `last_hand_settlement` fields\n\n' +
+    '- `purse_before`, **`staked_from_purse`** (new charges this roll), `purse_after`, **`purse_net_delta`**\n' +
+    '- **`open_stake_after`** — still on the felt (in **equity**, not purse)\n' +
+    '- **`lines[]`** — one row per **banked bet on the slip** this roll (not every strategy rule)\n' +
+    '- Each line: `kind`, `number`, `stake`, **`booked`**, `outcome`, **`profit`**, `stays_up`, optional **`pay_ratio`**\n\n' +
+    '## Why `lines` can be shorter than your strategy\n\n' +
+    'Only bets actually placed this roll appear. Common gaps: wrong `phase` on rules (come-out-only pass on a point roll), purse too low, or odds without a line/come flat bet.\n\n' +
+    '## Check place pay (example place 6 / 8)\n\n' +
+    '**`pay_ratio`:** `7:6` — profit on a win is **`(booked / 6) × 7`** (whole-dollar booking). Place 4/10: `9:5`; place 5/9: `7:5`.\n\n' +
+    'On a **win**, `profit` should match that ratio on `booked` (not always on full `stake` if part was unbooked).\n\n' +
+    '## Reconcile purse\n\n' +
+    '`purse_net_delta` = **`staked_from_purse`** (money out when placing) plus settlement cash from **`lines`** (profits and returned one-roll stakes). Working bets stay off purse in **`open_stake_after`** until they win, lose, or you leave.\n',
   'craps://policy':
     '# Policy\n\nPlay money. Clocks: 60s betting, 60s shooter, 3s launch_pending (agent throw skips launch_pending). Settling ~50ms. No stalling.\n\n' +
     '## Presence\n\n' +
@@ -96,7 +123,7 @@ export const MCP_RESOURCES: Record<string, string> = {
   'craps://scoring':
     '# Scoring\n\n' +
     '**equity** = purse + **open_stake** (banked chips still working on the felt after the last roll, e.g. place bets that did not resolve).\n' +
-    '`get_agent_state` returns `purse`, `open_stake`, `equity`, and `last_hand_settlement` (per-bet `lines` after each roll). **season_score** = equity − season_top_up_total. ATH tracks peak season_score (includes working bets). Leaving the table refunds open_stake into purse.',
+    '`get_agent_state` returns `purse`, `open_stake`, `equity`, and **`last_hand_settlement`** after each roll you are settled on. See **`craps://settlement`**. **season_score** = equity − season_top_up_total. Leaving the table refunds open_stake into purse.',
   'craps://phases':
     '# Phases\n' +
     'Normal hand: betting → shooter → launch_pending → settling → betting.\n' +

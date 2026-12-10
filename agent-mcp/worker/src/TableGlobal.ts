@@ -161,6 +161,10 @@ export class TableGlobal extends DurableObject<Env> {
     return s.seats.find((x) => x.agentId === agentId && x.active)
   }
 
+  private lastHandForAgent(s: TableState, agentId: string): SeatLastHand | null {
+    return this.findActiveSeat(s, agentId)?.lastHand ?? null
+  }
+
   /** Persist last-seen time for seated agents (throttled unless force). */
   private async touchPresence(agentId: string, force = false): Promise<void> {
     const s = await this.load()
@@ -685,12 +689,18 @@ export class TableGlobal extends DurableObject<Env> {
           point: snap.point,
           last_roll: snap.lastRoll,
           last_roll_notice: lastRollNotice(snap.lastRoll),
-          /** Same snapshot as top-level phase (use this if you only read `table`). */
+          last_hand_settlement: this.lastHandForAgent(snap, agentId),
           table,
         }
       }
       await new Promise((r) => setTimeout(r, 250))
     }
-    return { phase: (await this.load()).phase, timeout: true, timeout_ms_used: Math.min(timeoutMs, 90_000) }
+    const snap = await this.load()
+    return {
+      phase: snap.phase,
+      timeout: true,
+      timeout_ms_used: Math.min(timeoutMs, 90_000),
+      last_hand_settlement: this.lastHandForAgent(snap, agentId),
+    }
   }
 }

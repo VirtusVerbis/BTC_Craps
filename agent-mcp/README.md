@@ -69,7 +69,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" https://mcp.bitcoinmidnight.com/mcp -H
 # expect 202
 ```
 
-Resource catalog: `GET /mcp/resources`. Betting shape: `resources/read` → `craps://rules`.
+Resource catalog: `GET /mcp/resources`. `resources/read` → `craps://rules` (betting), `craps://settlement` (payout verification).
 
 ## Tests
 

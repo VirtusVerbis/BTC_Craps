@@ -27,6 +27,7 @@ import {
   type PointNumber,
 } from './crapsPayouts'
 import { anchorFor } from './shooterBetGeometry'
+import { standardPayLabel } from './settlementPayLabels'
 import { SHOOTER_RED, STARTER_BANK } from './agentConstants'
 
 export const SHOOTER_WHITE = CHIP_FACE_VALUE.white
@@ -762,9 +763,13 @@ export interface HandSettlementLine {
   number: number | null
   spot: string | null
   stake: number
+  /** Whole dollars at risk after booking rules (e.g. place 6 in multiples of 6). */
+  booked: number
   outcome: RollOutcome
   profit: number
   stays_up: boolean
+  /** Typical payout ratio for this bet type (verify win profit against booked). */
+  pay_ratio?: string
 }
 
 export const settleSlip = (
@@ -782,14 +787,17 @@ export const settleSlip = (
   for (const bet of slip.bets) {
     const settled = settlementFor(bet, slip, point, total, hard, hand)
     if (bet.banked) {
+      const pay_ratio = standardPayLabel(bet.kind, bet.number)
       lines.push({
         kind: bet.kind,
         number: bet.number,
         spot: bet.spot,
         stake: bet.dollars,
+        booked: settled.booked,
         outcome: settled.outcome,
         profit: settled.profit,
         stays_up: settled.staysUp,
+        ...(pay_ratio ? { pay_ratio } : {}),
       })
     }
     if (bet.banked) {
