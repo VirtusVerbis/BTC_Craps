@@ -41,6 +41,39 @@ body {
   border: 0;
 }
 
+.site-static-nav {
+  position: fixed;
+  top: max(0.5rem, env(safe-area-inset-top, 0px));
+  right: max(0.65rem, env(safe-area-inset-right, 0px));
+  z-index: 12000;
+  margin: 0;
+  pointer-events: auto;
+}
+
+.site-static-nav a {
+  display: inline-block;
+  padding: 0.35rem 0.55rem;
+  border-radius: 6px;
+  border: 1px solid rgb(247 147 26 / 45%);
+  background: rgb(7 7 12 / 82%);
+  color: #f7931a;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  backdrop-filter: blur(6px);
+}
+
+.site-static-nav a:hover {
+  border-color: rgb(247 147 26 / 70%);
+  color: #ffc56d;
+}
+
+.site-static-nav a:focus-visible {
+  outline: 2px solid #f7931a;
+  outline-offset: 2px;
+}
+
 .app-shell {
   min-height: 100vh;
   display: flex;

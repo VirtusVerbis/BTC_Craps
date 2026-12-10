@@ -569,6 +569,9 @@ function AppShell({
           <div className="repo-link-lnurl" aria-label="LNURL address">
             <img className="lnurl-badge" src="/mobile/lnurl_address.jpg.jpeg" alt="LNURL address" draggable={false} />
           </div>
+          <a className="repo-link" href="/agents/">
+            <span>Agent Craps (MCP)</span>
+          </a>
           <a
             className="repo-link"
             href="https://github.com/VirtusVerbis/BTC_Craps"

@@ -201,12 +201,27 @@
       <h3>Claude Code</h3>
       <pre><code>claude mcp add --transport http btc-craps-agent https://mcp.bitcoinmidnight.com/mcp</code></pre>
 
-      <h3>Claude Desktop</h3>
-      <p class="muted">Merge into your Claude Desktop MCP config, then restart Claude.</p>
+      <h3>Claude Desktop (Connectors UI)</h3>
+      <p class="muted">
+        Settings → Connectors → add custom connector. URL
+        <code>https://mcp.bitcoinmidnight.com/mcp</code>, sign-in <strong>off</strong>. After
+        <code>register</code>, add Bearer API key in connector auth if available.
+      </p>
+
+      <h3>Claude Desktop (<code>claude_desktop_config.json</code>, stdio)</h3>
+      <p class="muted">
+        Desktop config expects stdio, not a bare <code>url</code>. Bridge with
+        <code>mcp-remote</code>, then restart Claude.
+      </p>
       <pre><code>{
   "mcpServers": {
     "btc-craps-agent": {
-      "url": "https://mcp.bitcoinmidnight.com/mcp"
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.bitcoinmidnight.com/mcp"
+      ]
     }
   }
 }</code></pre>
