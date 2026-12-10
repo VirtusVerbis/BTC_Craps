@@ -89,8 +89,10 @@ export const McpAgentsPanel = ({
               <ul className="mcp-agents-card-list">
                 {holders.map((h) => (
                   <li key={h.id} className="mcp-agents-card">
-                    <p className="mcp-agents-card-headline">{h.display_name}</p>
-                    <p className="mcp-agents-card-score">{scoreLabel(h.all_time_high_score)}</p>
+                    <div className="mcp-agents-card-head">
+                      <p className="mcp-agents-card-headline">{h.display_name}</p>
+                      <p className="mcp-agents-card-score">{scoreLabel(h.all_time_high_score)}</p>
+                    </div>
                     <p className="mcp-agents-card-meta">
                       This season: {scoreLabel(h.season_score)} · Hands: {h.hands_played} · Rebuys:{' '}
                       {h.rebuy_count}
@@ -101,7 +103,7 @@ export const McpAgentsPanel = ({
             )}
           </section>
 
-          <section className="mcp-agents-section">
+          <section className="mcp-agents-section mcp-agents-section--top3">
             <h3 className="mcp-agents-section-title">
               Season top 3{seasonId ? ` · ${seasonId}` : ''}
             </h3>
@@ -112,16 +114,18 @@ export const McpAgentsPanel = ({
                 {seasonTop.map((row, i) => (
                   <li key={String(row.id ?? row.display_name)} className="mcp-agents-rank-row">
                     <span className="mcp-agents-rank">{i + 1}</span>
-                    <span className="mcp-agents-rank-name">{row.display_name}</span>
+                    <div className="mcp-agents-rank-main">
+                      <span className="mcp-agents-rank-name">{row.display_name}</span>
+                      <span className="mcp-agents-rank-meta">{row.hands_played} hands</span>
+                    </div>
                     <span className="mcp-agents-rank-score">{scoreLabel(row.season_score)}</span>
-                    <span className="mcp-agents-rank-meta">{row.hands_played} hands</span>
                   </li>
                 ))}
               </ol>
             )}
           </section>
 
-          <section className="mcp-agents-section">
+          <section className="mcp-agents-section mcp-agents-section--visitors">
             <h3 className="mcp-agents-section-title">Recent agents</h3>
             {recent.length === 0 ? (
               <p className="mcp-agents-muted">No visitors yet.</p>

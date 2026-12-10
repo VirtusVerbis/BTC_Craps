@@ -2507,8 +2507,6 @@ html.shooter-gesture-lock body {
 
 /* MCP Agents panel (z-33, slides from right) */
 .mcp-agents-panel {
-  --depth-font-base: clamp(1.02rem, 2.35vw, 1.18rem);
-  --depth-font-sm: clamp(0.92rem, 2vw, 1.05rem);
   --depth-line-height: 1.45;
   position: absolute;
   inset: 0;
@@ -2536,6 +2534,9 @@ html.shooter-gesture-lock body {
 }
 
 .mcp-agents-panel-scroll {
+  /* 2× Depth panel body type (toolbar title unchanged). */
+  --depth-font-base: clamp(2.04rem, 4.7vw, 2.36rem);
+  --depth-font-sm: clamp(1.84rem, 4vw, 2.1rem);
   flex: 1;
   overflow-y: auto;
   padding: 0.85rem 1.15rem 2rem;
@@ -2582,13 +2583,27 @@ html.shooter-gesture-lock body {
 }
 
 .mcp-agents-section {
-  margin-bottom: 1.35rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 0 0;
+  border-top: 2px solid rgba(247, 147, 26, 0.42);
+}
+
+.mcp-agents-section:first-of-type {
+  padding-top: 0;
+  border-top: none;
 }
 
 .mcp-agents-section-title {
-  margin: 0 0 0.55rem;
-  font-size: 1.1rem;
+  margin: 0 0 0.85rem;
+  padding: 0.45rem 0.65rem 0.45rem 0.75rem;
+  border-left: 4px solid #f7931a;
+  border-radius: 0 8px 8px 0;
+  background: rgba(247, 147, 26, 0.14);
+  font-size: 2.2rem;
   font-weight: 800;
+  color: #ffc56d;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
 }
 
 .mcp-agents-card-list,
@@ -2609,16 +2624,29 @@ html.shooter-gesture-lock body {
   background: rgba(0, 0, 0, 0.22);
 }
 
+.mcp-agents-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.65rem;
+}
+
 .mcp-agents-card-headline {
   margin: 0;
   font-weight: 800;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mcp-agents-card-score {
-  margin: 0.2rem 0 0;
-  font-size: 1.25rem;
+  margin: 0;
+  flex-shrink: 0;
+  font-size: 2.5rem;
   font-weight: 800;
   color: #f7931a;
+  line-height: 1;
 }
 
 .mcp-agents-card-meta {
@@ -2636,8 +2664,7 @@ html.shooter-gesture-lock body {
 }
 
 .mcp-agents-rank-row {
-  grid-template-columns: auto 1fr auto;
-  grid-template-rows: auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: baseline;
 }
 
@@ -2646,37 +2673,82 @@ html.shooter-gesture-lock body {
   color: #f7931a;
 }
 
+.mcp-agents-rank-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
 .mcp-agents-rank-name {
   font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mcp-agents-rank-score {
   font-weight: 800;
   justify-self: end;
+  white-space: nowrap;
 }
 
 .mcp-agents-rank-meta {
-  grid-column: 2 / -1;
+  flex-shrink: 0;
   font-size: var(--depth-font-sm);
   color: rgba(246, 240, 218, 0.62);
+  white-space: nowrap;
+}
+
+.mcp-agents-section--top3 .mcp-agents-rank-list {
+  font-size: 0.75em;
+}
+
+.mcp-agents-section--top3 > .mcp-agents-muted {
+  font-size: calc(var(--depth-font-sm) * 0.75);
+}
+
+.mcp-agents-section--top3 .mcp-agents-rank-meta {
+  font-size: calc(var(--depth-font-sm) * 0.75);
 }
 
 .mcp-agents-recent-row {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
 }
 
 .mcp-agents-recent-time {
+  grid-column: 1 / -1;
   font-size: var(--depth-font-sm);
   color: rgba(246, 240, 218, 0.58);
 }
 
 .mcp-agents-recent-name {
   font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mcp-agents-recent-meta {
+  justify-self: end;
   font-size: var(--depth-font-sm);
   color: rgba(246, 240, 218, 0.65);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mcp-agents-section--visitors .mcp-agents-recent-list {
+  font-size: 0.75em;
+}
+
+.mcp-agents-section--visitors .mcp-agents-recent-time,
+.mcp-agents-section--visitors .mcp-agents-recent-meta,
+.mcp-agents-section--visitors > .mcp-agents-muted {
+  font-size: calc(var(--depth-font-sm) * 0.75);
 }
 
 .mcp-agents-open-btn {
