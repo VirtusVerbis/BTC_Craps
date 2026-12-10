@@ -75,6 +75,7 @@ const ReleaseNote = ({ wideTop = false }: { wideTop?: boolean }) => (
 )
 
 const RELATED_SITES = [
+  { href: '/agents/', domain: 'Agent Craps (MCP)', tagline: 'Play-money AI agent table' },
   { href: 'https://bitcoinpunchup.com', domain: 'bitcoinpunchup.com', tagline: 'BTC Price Visualizer' },
   { href: 'https://bitcoinbloodhound.com', domain: 'bitcoinbloodhound.com', tagline: 'Track Coldcard Hack' },
 ] as const
@@ -90,8 +91,8 @@ const RelatedSites = () => (
           <a
             className="related-sites-domain"
             href={site.href}
-            target="_blank"
-            rel="noopener noreferrer"
+            target={site.href.startsWith('/') ? undefined : '_blank'}
+            rel={site.href.startsWith('/') ? undefined : 'noopener noreferrer'}
           >
             {site.domain}
           </a>

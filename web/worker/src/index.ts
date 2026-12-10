@@ -322,6 +322,17 @@ export default {
     if (matchExchangeProxyPrefix(url.pathname)) {
       return withSecurityHeaders(await fetchExchangeProxy(request), request)
     }
+    const agentsPage = url.pathname === '/agents' || url.pathname === '/agents/'
+    if (agentsPage && env.ASSETS) {
+      const staticAgents = new Request(new URL('/agents/index.html', url.origin), {
+        method: request.method,
+        headers: request.headers,
+      })
+      const agentsRes = await env.ASSETS.fetch(staticAgents)
+      if (agentsRes.ok) {
+        return withSecurityHeaders(agentsRes, request)
+      }
+    }
     if (env.ASSETS) return withSecurityHeaders(await env.ASSETS.fetch(request), request)
     return withSecurityHeaders(new Response('not found', { status: 404 }), request)
   },
