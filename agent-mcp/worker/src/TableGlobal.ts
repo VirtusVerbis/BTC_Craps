@@ -14,13 +14,10 @@ import {
 } from '../../../packages/agent-engine/src/agentConstants'
 import { parseMcpBetSettings } from '../../../packages/agent-engine/src/parseMcpBetSettings'
 import {
-  beginMcpAgentRoll,
   defaultBetSettings,
-  emptySlip,
-  settleSlip,
   type ShooterBetSettings,
 } from '../../../packages/agent-engine/src/shooterSlip'
-import { emptyBonusHand } from '../../../packages/agent-engine/src/bonusCraps'
+import { settleMcpAgentHand } from '../../../packages/agent-engine/src/mcpHandSettlement'
 import { DEFAULT_DICE_CONTROL, type DiceControlSettings } from '../../../packages/agent-engine/src/diceControl'
 import {
   commitHash,
@@ -39,6 +36,8 @@ import {
 } from './agentStats'
 import { volumeForRoll } from './volumeForRoll'
 import { lastRollNotice, PRESENCE_TOUCH_INTERVAL_MS } from './tablePresence'
+import { equityForSeat, openStakeForSeat } from './agentStats'
+import type { SeatLastHand } from './seatSettlement'
 
 interface TableState {
   phase: TablePhase
@@ -106,7 +105,31 @@ export class TableGlobal extends DurableObject<Env> {
   }
 
   private cloneState(s: TableState): TableState {
-    return { ...s, seats: s.seats.map((seat) => ({ ...seat })) }
+    return {
+      ...s,
+      seats: s.seats.map((seat) => ({
+        ...seat,
+        workingBets: seat.workingBets?.map((b) => ({ ...b })),
+      })),
+    }
+  }
+
+  private publicFromState(s: TableState): Record<string, unknown> {
+    return {
+      phase: s.phase,
+      phase_ends_at_ms: s.phaseEndsAtMs,
+      point: s.point,
+      join_forbidden: s.joinForbidden,
+      seats: this.activeSeats(s).map((x) => ({
+        agent_id: x.agentId,
+        display_name: x.displayName,
+        waiting: x.waitingNextBetting,
+      })),
+      last_roll_id: s.lastRoll?.roll_id ?? null,
+      last_roll: s.lastRoll,
+      last_roll_notice: lastRollNotice(s.lastRoll),
+      feed_healthy: s.feedHealthy,
+    }
   }
 
   /** Drop poisoned in-memory table after a failed commit; next load reads durable storage. */
@@ -168,6 +191,11 @@ export class TableGlobal extends DurableObject<Env> {
       this.reclampShooterIndex(s)
     }
     for (const seat of kicked) {
+      const open = openStakeForSeat(seat)
+      if (open > 0) {
+        seat.purse += open
+        seat.workingBets = []
+      }
       await flushPurseAndAth(this.env.DB, seat.agentId, seat.purse)
       await this.markReconnectGrace(seat.agentId, now)
     }
@@ -267,6 +295,7 @@ export class TableGlobal extends DurableObject<Env> {
       if (seat.waitingNextBetting) continue
       await persistAgentStats(this.env.DB, seat.agentId, {
         purse: seat.purse,
+        equityForAth: equityForSeat(seat),
         handsPlayedDelta: 1,
         bumpAthFromPurse: true,
       })
@@ -318,12 +347,24 @@ export class TableGlobal extends DurableObject<Env> {
       if (!sim.no_roll && sim.total != null) {
         for (const seat of this.activeSeats(work)) {
           if (seat.waitingNextBetting) continue
-          let slip = emptySlip()
-          slip = { ...slip, purse: seat.purse, darkSide: seat.settings.darkSide }
-          slip = beginMcpAgentRoll(slip, seat.settings, work.point)
-          const bonus = emptyBonusHand()
-          const out = settleSlip(slip, work.point, sim.total, sim.hard, bonus)
-          seat.purse = out.slip.purse
+          const hand = settleMcpAgentHand(
+            seat.purse,
+            seat.workingBets ?? [],
+            seat.settings,
+            work.point,
+            sim.total,
+            sim.hard,
+          )
+          seat.purse = hand.purse
+          seat.workingBets = hand.workingBets
+          const lastHand: SeatLastHand = {
+            roll_id,
+            point: work.point,
+            total: sim.total,
+            hard: sim.hard,
+            ...hand.settlement,
+          }
+          seat.lastHand = lastHand
         }
         if (
           work.point == null &&
@@ -386,21 +427,7 @@ export class TableGlobal extends DurableObject<Env> {
 
   async getPublicState(): Promise<unknown> {
     const s = await this.refreshSeats()
-    return {
-      phase: s.phase,
-      phase_ends_at_ms: s.phaseEndsAtMs,
-      point: s.point,
-      join_forbidden: s.joinForbidden,
-      seats: this.activeSeats(s).map((x) => ({
-        agent_id: x.agentId,
-        display_name: x.displayName,
-        waiting: x.waitingNextBetting,
-      })),
-      last_roll_id: s.lastRoll?.roll_id ?? null,
-      last_roll: s.lastRoll,
-      last_roll_notice: lastRollNotice(s.lastRoll),
-      feed_healthy: s.feedHealthy,
-    }
+    return this.publicFromState(s)
   }
 
   async getAgentState(agentId: string): Promise<unknown> {
@@ -422,6 +449,8 @@ export class TableGlobal extends DurableObject<Env> {
       }>()
     if (!row) return { ok: false, error: 'UNAUTHORIZED' }
     const purse = seat?.purse ?? row.purse
+    const open_stake = seat ? openStakeForSeat(seat) : 0
+    const equity = seat ? equityForSeat(seat) : purse
     const seasonTopUp = row.season_top_up_total
     return {
       ok: true,
@@ -430,14 +459,16 @@ export class TableGlobal extends DurableObject<Env> {
       seated: !!seat,
       waiting_next_betting: seat?.waitingNextBetting ?? false,
       purse,
-      equity: purse,
+      open_stake,
+      equity,
       season_top_up_total: seasonTopUp,
-      season_score: purse - seasonTopUp,
+      season_score: equity - seasonTopUp,
       rebuy_count: row.rebuy_count,
       hands_played: row.hands_played,
       all_time_high_score: row.all_time_high_score,
       feed_healthy: s.feedHealthy,
       table_phase: s.phase,
+      last_hand_settlement: seat?.lastHand ?? null,
     }
   }
 
@@ -504,6 +535,7 @@ export class TableGlobal extends DurableObject<Env> {
       active: true,
       waitingNextBetting: waiting,
       purse: dbPurse ?? STARTER_BANK,
+      workingBets: [],
       settings: freshBetSettings(),
       diceControl: defaultDice(),
       missedHeartbeats: 0,
@@ -519,6 +551,11 @@ export class TableGlobal extends DurableObject<Env> {
     const seat = s.seats.find((x) => x.agentId === agentId && x.active)
     if (!seat) return { ok: false, error: 'NOT_SEATED' }
     const wasButton = this.seatHasButton(s, agentId)
+    const open = openStakeForSeat(seat)
+    if (open > 0) {
+      seat.purse += open
+      seat.workingBets = []
+    }
     seat.active = false
     seat.missedHeartbeats = 0
     this.reclampShooterIndex(s)
@@ -575,6 +612,8 @@ export class TableGlobal extends DurableObject<Env> {
         last_roll,
         roll_id: last_roll.roll_id,
         purse: seatAfter?.purse,
+        open_stake: seatAfter ? openStakeForSeat(seatAfter) : 0,
+        last_hand_settlement: seatAfter?.lastHand ?? null,
       }
     } catch {
       return { ok: false, error: 'ROLL_FAILED' }
@@ -638,11 +677,16 @@ export class TableGlobal extends DurableObject<Env> {
       if (now - lastPrune >= HEARTBEAT_INTERVAL_MS) lastPrune = now
       const rollId = cur.lastRoll?.roll_id ?? null
       if (cur.phase !== startPhase || rollId !== startRollId) {
+        const snap = await this.load()
+        const table = this.publicFromState(snap)
         return {
-          phase: cur.phase,
-          last_roll: cur.lastRoll,
-          last_roll_notice: lastRollNotice(cur.lastRoll),
-          public: await this.getPublicState(),
+          phase: snap.phase,
+          phase_ends_at_ms: snap.phaseEndsAtMs,
+          point: snap.point,
+          last_roll: snap.lastRoll,
+          last_roll_notice: lastRollNotice(snap.lastRoll),
+          /** Same snapshot as top-level phase (use this if you only read `table`). */
+          table,
         }
       }
       await new Promise((r) => setTimeout(r, 250))

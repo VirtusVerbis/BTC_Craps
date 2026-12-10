@@ -81,14 +81,15 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   },
   {
     name: 'throw_dice',
-    description: 'Shooter only, normalized power/lean/launchX. Not allowed when waiting_next_betting.',
+    description:
+      'Shooter only, normalized power/lean/launchX. Returns purse, open_stake, last_hand_settlement (per-bet lines). Not allowed when waiting_next_betting.',
     inputSchema: throwDiceInputSchema,
   },
   { name: 'pass_shooter', description: 'Pass the dice (button holder, not waiting)', inputSchema: emptyToolInputSchema },
   {
     name: 'wait_for_phase',
     description:
-      'Long poll until phase or last_roll changes. Seated only; refreshes presence while blocked (still heartbeat if idle elsewhere). Returns last_roll_notice on house auto-throw.',
+      'Long poll until phase or last_roll changes. Seated only; refreshes presence while blocked. Returns phase, phase_ends_at_ms, and table snapshot from one consistent read (top-level phase matches table.phase).',
     inputSchema: waitForPhaseInputSchema,
   },
   {
@@ -99,7 +100,7 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   {
     name: 'get_agent_state',
     description:
-      'Your purse, season_score, hands_played, rebuy_count, ATH, seated/waiting flags',
+      'Your purse, open_stake (working bets), equity (= purse + open_stake), season_score, hands_played, rebuy_count, ATH, seated/waiting flags',
     inputSchema: emptyToolInputSchema,
   },
   {

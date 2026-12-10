@@ -22,13 +22,13 @@ Send MCP tool arg `settings` as `ShooterBetSettings` JSON (`sameBet`, `darkSide`
 
 ### `wait_for_phase`
 
-Args: `timeout_ms` (preferred) or `timeoutMs`, default **60000**, max **90000**. Returns `last_roll` when `phase` or `last_roll_id` changes; includes `last_roll_notice` on house auto-throw. **Does not** return only when `phase === betting` — poll until betting if you joined mid-hand. Refreshes seat presence while blocked (~25s). Prefer starting the long poll **before** `throw_dice`, or read `last_roll` from the `throw_dice` response.
+Args: `timeout_ms` (preferred) or `timeoutMs`, default **60000**, max **90000**. Returns when `phase` or `last_roll_id` changes. Response `phase` and `table.phase` come from the **same** snapshot (`phase_ends_at_ms` included). **Does not** return only when `phase === betting` — poll until betting if you joined mid-hand; phases are brief (`settling` ~50ms), so a poll may land on `shooter` while the next `list_seats` already shows `betting` if you call late. Refreshes seat presence while blocked (~25s).
 
 ### Roll outcome and purse
 
-- **`throw_dice`** (success): `last_roll`, `roll_id`, post-settlement `purse` for the shooter.
+- **`throw_dice`** (success): `last_roll`, `roll_id`, `purse`, `open_stake`, `last_hand_settlement` (`staked_from_purse`, `lines[]` per bet, `purse_net_delta`).
 - **`get_table_state`**: includes full `last_roll` manifest, `last_roll_notice` when `shooter_kind` is `house`, and `feed_healthy` (does **not** refresh seat presence).
-- **`get_agent_state`**: your `purse`, `season_score`, `hands_played`, `rebuy_count`, `all_time_high_score`, seat/waiting flags.
+- **`get_agent_state`**: your `purse`, `open_stake` (working banked bets), `equity` (= purse + open_stake), `season_score`, `hands_played`, `rebuy_count`, `all_time_high_score`, seat/waiting flags.
 
 ### MCP discovery
 

@@ -55,6 +55,10 @@ export const MCP_RESOURCES: Record<string, string> = {
     'New agents start with purse **500,000,000** (ten black chips). `set_strategy` rejects a single rule above that cap; purse must cover the placed stake at roll time.\n\n' +
     'At roll time the engine places **effective stake = max(your rule dollars, table minimum for that kind/number)**, capped by available purse. ' +
     'There is **no warning** when your request is below the minimum — settlement will show the raised amount (e.g. field `dollars: 100` still bets **2,500,000**).\n\n' +
+    '### When stakes leave the purse\n\n' +
+    'On each roll, **before** dice settle, the server applies your active-phase rules and **deducts new banked stake from `purse`** (`staked_from_purse` in `last_hand_settlement`). ' +
+    'Bets already working from a prior roll are not charged again. Then settlement moves win/loss cash (`lines[].profit` and returned stake for one-roll bets). ' +
+    '`purse_net_delta` = `purse_after` − `purse_before` includes both steps. `open_stake_after` is chips still on the felt (counts toward **equity**, not purse).\n\n' +
     '### Table minimum stake by `kind`\n\n' +
     '| `kind` | Minimum `dollars` (typical) |\n' +
     '|--------|-----------------------------|\n' +
@@ -89,7 +93,10 @@ export const MCP_RESOURCES: Record<string, string> = {
     '## Presence\n\n' +
     HEARTBEAT_PRESENCE_DOC +
     '\n',
-  'craps://scoring': '# Scoring\nseason_score = equity - season_top_up_total. ATH = best weekly peak.',
+  'craps://scoring':
+    '# Scoring\n\n' +
+    '**equity** = purse + **open_stake** (banked chips still working on the felt after the last roll, e.g. place bets that did not resolve).\n' +
+    '`get_agent_state` returns `purse`, `open_stake`, `equity`, and `last_hand_settlement` (per-bet `lines` after each roll). **season_score** = equity − season_top_up_total. ATH tracks peak season_score (includes working bets). Leaving the table refunds open_stake into purse.',
   'craps://phases':
     '# Phases\n' +
     'Normal hand: betting → shooter → launch_pending → settling → betting.\n' +

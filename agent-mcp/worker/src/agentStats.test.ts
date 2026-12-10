@@ -22,7 +22,19 @@ describe('agentStats', () => {
     expect(seasonScore(500_000_000, 100)).toBe(499_999_900)
   })
 
-  it('equityForSeat uses purse after MCP hand', () => {
-    expect(equityForSeat(seat(42))).toBe(42)
+  it('equityForSeat adds open working stake', () => {
+    const s = seat(489_000_000)
+    s.workingBets = [
+      {
+        id: 'place-6',
+        kind: 'place',
+        number: 6,
+        spot: null,
+        dollars: 3_000_000,
+        preset: 3_000_000,
+        banked: true,
+      },
+    ]
+    expect(equityForSeat(s)).toBe(492_000_000)
   })
 })

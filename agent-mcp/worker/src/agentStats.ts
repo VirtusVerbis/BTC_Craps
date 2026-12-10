@@ -1,12 +1,17 @@
+import { bankedOpenStake } from '../../../packages/agent-engine/src/shooterSlip'
 import type { Seat } from './types'
 
 export const seasonScore = (purse: number, seasonTopUpTotal: number): number => purse - seasonTopUpTotal
 
-/** After each MCP hand settlement, open bets are cleared; equity matches purse. */
-export const equityForSeat = (seat: Seat): number => seat.purse
+export const openStakeForSeat = (seat: Seat): number => bankedOpenStake(seat.workingBets ?? [])
+
+/** Purse plus banked chips still working on the felt (per agent-craps-spec). */
+export const equityForSeat = (seat: Seat): number => seat.purse + openStakeForSeat(seat)
 
 export interface AgentStatsPatch {
   purse?: number
+  /** Season-score basis for ATH (defaults to purse). Use equity when open bets are working. */
+  equityForAth?: number
   handsPlayedDelta?: number
   strategyJson?: string
   reconnectUntilMs?: number
@@ -19,6 +24,7 @@ export async function persistAgentStats(
   patch: AgentStatsPatch,
 ): Promise<void> {
   if (patch.purse != null && patch.bumpAthFromPurse) {
+    const athBasis = patch.equityForAth ?? patch.purse
     await db
       .prepare(
         `UPDATE agents SET
@@ -35,7 +41,7 @@ export async function persistAgentStats(
       .bind(
         patch.purse,
         patch.handsPlayedDelta ?? 0,
-        patch.purse,
+        athBasis,
         patch.strategyJson ?? null,
         patch.reconnectUntilMs ?? null,
         agentId,

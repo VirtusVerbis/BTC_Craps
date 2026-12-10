@@ -23,6 +23,7 @@ import {
   isPointNumber,
   HORN_NUMBERS,
   type BetSettlement,
+  type RollOutcome,
   type PointNumber,
 } from './crapsPayouts'
 import { anchorFor } from './shooterBetGeometry'
@@ -678,6 +679,10 @@ export const beginRoll = (
   return next
 }
 
+/** Banked dollars still on the felt between rolls (MCP seat equity). */
+export const bankedOpenStake = (bets: readonly FeltBet[]): number =>
+  bets.filter((b) => b.banked).reduce((sum, b) => sum + b.dollars, 0)
+
 /** MCP agent table: always apply rule lists for the active dice phase (ignores sameBet UI mode). */
 export const beginMcpAgentRoll = (
   slip: ShooterSlip,
@@ -752,19 +757,41 @@ const applyMoney = (purse: number, settled: BetSettlement): number => {
   return next
 }
 
+export interface HandSettlementLine {
+  kind: FeltKind
+  number: number | null
+  spot: string | null
+  stake: number
+  outcome: RollOutcome
+  profit: number
+  stays_up: boolean
+}
+
 export const settleSlip = (
   slip: ShooterSlip,
   point: number | null,
   total: number,
   hard: boolean,
   hand: BonusHand = emptyBonusHand(),
-): { slip: ShooterSlip; profit: number; bankProfit: number } => {
+): { slip: ShooterSlip; profit: number; bankProfit: number; lines: HandSettlementLine[] } => {
   let purse = slip.purse
   let profit = 0
   let bankProfit = 0
   const bets: FeltBet[] = []
+  const lines: HandSettlementLine[] = []
   for (const bet of slip.bets) {
     const settled = settlementFor(bet, slip, point, total, hard, hand)
+    if (bet.banked) {
+      lines.push({
+        kind: bet.kind,
+        number: bet.number,
+        spot: bet.spot,
+        stake: bet.dollars,
+        outcome: settled.outcome,
+        profit: settled.profit,
+        stays_up: settled.staysUp,
+      })
+    }
     if (bet.banked) {
       purse = applyMoney(purse, settled)
       bankProfit += settled.profit
@@ -788,6 +815,7 @@ export const settleSlip = (
     return {
       profit,
       bankProfit,
+      lines,
       slip: {
         bets: [],
         undo: [],
@@ -800,7 +828,7 @@ export const settleSlip = (
       },
     }
   }
-  return { profit, bankProfit, slip: { ...slip, bets, purse, undo: [], wiped: false } }
+  return { profit, bankProfit, lines, slip: { ...slip, bets, purse, undo: [], wiped: false } }
 }
 
 export const markerForKind = (kind: FeltKind): ChipMarker | null => {
