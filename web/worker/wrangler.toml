@@ -16,6 +16,10 @@ crons = ["* * * * *"]
 binding = "OI_SNAPSHOT"
 id = "oi_snapshot_local"
 
+[vars]
+# Override in dev to proxy stats from local MCP, e.g. http://127.0.0.1:8788
+# MCP_PUBLIC_ORIGIN = "http://127.0.0.1:8788"
+
 # Site + /oi on bitcoinmidnight.com.
 # From web/: npx wrangler deploy --env production --config worker/wrangler.toml
 [env.production]

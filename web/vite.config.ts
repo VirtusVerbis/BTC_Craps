@@ -58,6 +58,11 @@ export default defineConfig({
         target: 'http://127.0.0.1:8787',
         changeOrigin: true,
       },
+      /** Agent stats BFF from local human worker (`wrangler dev` / `oi:dev` on 8787). */
+      '/agents/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: true,
+      },
     },
   },
 })

@@ -8,6 +8,9 @@ import { MicrostructureService } from './data/microstructure/microstructureServi
 import { OpenInterestProvider } from './data/openInterest'
 import { DepthPanel } from './ui/depth/DepthPanel'
 import { DepthTab } from './ui/depth/DepthTab'
+import { McpAgentsButton } from './ui/mcpAgents/McpAgentsButton'
+import { McpAgentsPanel } from './ui/mcpAgents/McpAgentsPanel'
+import { useMcpAgentsStats } from './ui/mcpAgents/useMcpAgentsStats'
 import { emptyCharacterPnl } from './ui/characterPnl'
 import { emptyBonusStakes, loadShooterBook } from './ui/shooterProfile'
 import { loadDieColor, nextDieColor, saveDieColor, type DieColorId } from './ui/diceColor'
@@ -155,6 +158,8 @@ function AppShell({
   }, [])
   const [manualShooter, setManualShooter] = useState(false)
   const [depthOpen, setDepthOpen] = useState(false)
+  const [mcpAgentsOpen, setMcpAgentsOpen] = useState(false)
+  const mcpAgentsStats = useMcpAgentsStats(mcpAgentsOpen)
   const [betClockOpen, setBetClockOpen] = useState(false)
   const [splashDone, setSplashDone] = useState(false)
   const onSplashDone = useCallback(() => setSplashDone(true), [])
@@ -370,14 +375,38 @@ function AppShell({
         return false
       }
       setDepthOpen(false)
+      setMcpAgentsOpen(false)
       return true
     })
+  }, [])
+
+  const onMcpAgentsToggle = useCallback(() => {
+    setMcpAgentsOpen((current) => {
+      const next = !current
+      if (next) {
+        if (manualShooter) shooterControlsRef.current?.launchAutoNow()
+        setManualShooter(false)
+        setDepthOpen(false)
+      }
+      return next
+    })
+  }, [manualShooter])
+
+  const onSwitchToDepthPanel = useCallback(() => {
+    setMcpAgentsOpen(false)
+    setDepthOpen(true)
+  }, [])
+
+  const onSwitchToMcpAgentsPanel = useCallback(() => {
+    setDepthOpen(false)
+    setMcpAgentsOpen(true)
   }, [])
 
   // Depth and Shooter mode are mutually exclusive (see onShooterMode).
   const onDepthOpen = useCallback(() => {
     if (manualShooter) shooterControlsRef.current?.launchAutoNow()
     setManualShooter(false)
+    setMcpAgentsOpen(false)
     setDepthOpen(true)
   }, [manualShooter])
 
@@ -466,9 +495,19 @@ function AppShell({
             <DepthPanel
               open={depthOpen}
               onClose={() => setDepthOpen(false)}
+              onOpenMcpAgents={onSwitchToMcpAgentsPanel}
               microstructureService={microstructureService}
             />
             <DepthTab onOpen={onDepthOpen} panelOpen={depthOpen} />
+            <McpAgentsPanel
+              open={mcpAgentsOpen}
+              onClose={() => setMcpAgentsOpen(false)}
+              onOpenDepth={onSwitchToDepthPanel}
+              data={mcpAgentsStats.data}
+              loadState={mcpAgentsStats.state}
+              error={mcpAgentsStats.error}
+              onRetry={() => void mcpAgentsStats.reload()}
+            />
           </Stage>
         </div>
 
@@ -540,6 +579,7 @@ function AppShell({
             <span>GitHub Repo</span>
           </a>
           <ReleaseNote />
+          <McpAgentsButton open={mcpAgentsOpen} onToggle={onMcpAgentsToggle} />
           <RelatedSites />
           </aside>
         </div>

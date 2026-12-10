@@ -6,6 +6,7 @@
  * UTC minutes so a full day stays under the free-tier KV put cap.
  */
 
+import { fetchAgentStatsBundle, isAgentStatsPath } from './agentStatsProxy'
 import { shouldStoreSnapshot } from './kvBudget'
 import { matchExchangeProxyPrefix, fetchExchangeProxy } from './exchangeProxy'
 
@@ -15,6 +16,7 @@ interface Env {
     put(key: string, value: string): Promise<void>
   }
   COINALYZE_API_KEY?: string
+  MCP_PUBLIC_ORIGIN?: string
   /** Present on the production worker, which also serves the built site. */
   ASSETS?: {
     fetch(request: Request): Promise<Response>
@@ -321,6 +323,15 @@ export default {
     }
     if (matchExchangeProxyPrefix(url.pathname)) {
       return withSecurityHeaders(await fetchExchangeProxy(request), request)
+    }
+    if (isAgentStatsPath(url.pathname)) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return withSecurityHeaders(new Response('not found', { status: 404 }), request)
+      }
+      if (request.method === 'HEAD') {
+        return withSecurityHeaders(new Response(null, { headers: JSON_HEADERS }), request)
+      }
+      return withSecurityHeaders(await fetchAgentStatsBundle(env.MCP_PUBLIC_ORIGIN), request)
     }
     const agentsPage = url.pathname === '/agents' || url.pathname === '/agents/'
     if (agentsPage && env.ASSETS) {

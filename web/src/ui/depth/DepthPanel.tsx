@@ -16,12 +16,14 @@ import { useMicrostructure } from './useMicrostructure'
 interface DepthPanelProps {
   open: boolean
   onClose: () => void
+  onOpenMcpAgents: () => void
   microstructureService: MicrostructureService
 }
 
 export const DepthPanel = ({
   open,
   onClose,
+  onOpenMcpAgents,
   microstructureService,
 }: DepthPanelProps) => {
   const micro = useMicrostructure(microstructureService, open)
@@ -67,9 +69,14 @@ export const DepthPanel = ({
         >
           {allSectionsOpen ? 'Collapse All' : 'Expand All'}
         </button>
-        <button type="button" className="depth-panel-close" onClick={onClose}>
-          Close
-        </button>
+        <div className="depth-panel-toolbar-actions">
+          <button type="button" className="depth-panel-close" onClick={onOpenMcpAgents}>
+            MCP Agents
+          </button>
+          <button type="button" className="depth-panel-close" onClick={onClose}>
+            Close
+          </button>
+        </div>
       </div>
       {open ? (
         <div

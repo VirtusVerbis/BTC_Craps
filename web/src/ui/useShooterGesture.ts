@@ -7,7 +7,7 @@ const blockedTarget = (target: EventTarget | null): boolean => {
   if (!(target instanceof Element)) return false
   return Boolean(
     target.closest(
-      '.shooter-mode-button, .shooter-scroll-note, .time-button, .video-overlay-close, .side-panel, .precision-mode-switch, .precision-ok, a',
+      '.shooter-mode-button, .shooter-scroll-note, .time-button, .video-overlay-close, .side-panel, .precision-mode-switch, .precision-ok, .mcp-agents-open-btn, .mcp-agents-panel, .mcp-agents-retry, a',
     ),
   )
 }
