@@ -35,7 +35,6 @@ import { simulateRoll } from '../../../packages/agent-engine/src/rollSim'
 import type { Env, Seat, TablePhase } from './types'
 import type { VolumeSnapshot } from '../../../packages/agent-engine/src/manifest'
 import { touchAgentLastSeen } from './agentLastSeen'
-import { maybeInvalidateAllTimeHighCache } from './agentPublicApi'
 import {
   equityForSeat,
   flushPurseAndAth,
@@ -317,10 +316,7 @@ export class TableGlobal extends DurableObject<Env> {
       await flushPurseAndAth(this.env.DB, seat.agentId, seat.purse)
       await this.markReconnectGrace(seat.agentId, now)
     }
-    if (kicked.length > 0) {
-      await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
-      await maybeInvalidateAllTimeHighCache(this.env.LEADERBOARD_CACHE, this.env.DB)
-    }
+    if (kicked.length > 0) await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
     if (!anyKicked) return false
     this.alignShooter(s)
     await this.ensureIdleWhenEmpty(s)
@@ -431,7 +427,6 @@ export class TableGlobal extends DurableObject<Env> {
       })
     }
     await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
-    await maybeInvalidateAllTimeHighCache(this.env.LEADERBOARD_CACHE, this.env.DB)
   }
 
   private async commitRoll(
@@ -729,7 +724,6 @@ export class TableGlobal extends DurableObject<Env> {
     await flushPurseAndAth(this.env.DB, agentId, seat.purse)
     await this.markReconnectGrace(agentId, now)
     await invalidateLeaderboardCache(this.env.LEADERBOARD_CACHE)
-    await maybeInvalidateAllTimeHighCache(this.env.LEADERBOARD_CACHE, this.env.DB)
     if (this.activeSeats(s).length === 0) {
       await this.enterIdle(s)
       return { ok: true }

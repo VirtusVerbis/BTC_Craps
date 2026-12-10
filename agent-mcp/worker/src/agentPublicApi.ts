@@ -1,6 +1,6 @@
 import { RULES_VERSION } from '../../../packages/agent-engine/src/agentConstants'
 import { saveLeaderboardStrategies, seasonScore } from './agentStats'
-import { athHoldersFingerprint, KV_ALL_TIME_HIGH } from './agentAthCache'
+import { KV_ALL_TIME_HIGH } from './agentAthCache'
 import { AGENTS_RECENT_KV_KEY } from './agentLastSeen'
 
 export const KV_LEADERBOARD = 'leaderboard'
@@ -8,8 +8,8 @@ export { KV_ALL_TIME_HIGH }
 
 export const LEADERBOARD_CACHE_TTL_SEC = 300
 export const AGENTS_RECENT_CACHE_TTL_SEC = 600
-/** Safety TTL when ATH invalidation is event-driven. */
-export const ALL_TIME_HIGH_CACHE_TTL_SEC = 86_400
+/** Safety TTL; cleared with leaderboard on hand/settlement events. */
+export const ALL_TIME_HIGH_CACHE_TTL_SEC = 300
 
 export const seasonId = (): string => {
   const d = new Date()
@@ -187,18 +187,4 @@ export async function fetchAgentsRecent(env: {
     expirationTtl: AGENTS_RECENT_CACHE_TTL_SEC,
   })
   return body
-}
-
-/** Drop ATH KV when the global record (score + holder set) changes. */
-export async function maybeInvalidateAllTimeHighCache(
-  kv: KVNamespace,
-  db: D1Database,
-): Promise<void> {
-  const cachedRaw = await kv.get(KV_ALL_TIME_HIGH)
-  if (!cachedRaw) return
-  const cached = JSON.parse(cachedRaw) as AllTimeHighBody
-  const fresh = await buildAllTimeHighBody(db)
-  if (athHoldersFingerprint(cached.holders) !== athHoldersFingerprint(fresh.holders)) {
-    await kv.delete(KV_ALL_TIME_HIGH)
-  }
 }

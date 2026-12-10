@@ -1,4 +1,5 @@
 import { STARTER_BANK } from '../../../packages/agent-engine/src/agentConstants'
+import { invalidateAllTimeHighCache } from './agentAthCache'
 import { bankedOpenStake } from '../../../packages/agent-engine/src/shooterSlip'
 import type { Seat } from './types'
 
@@ -108,8 +109,10 @@ export async function loadAgentPurse(db: D1Database, agentId: string): Promise<n
   return row?.purse ?? null
 }
 
+/** Clears season leaderboard and ATH HTTP caches (same hand/settlement events). */
 export async function invalidateLeaderboardCache(kv: KVNamespace): Promise<void> {
   await kv.delete('leaderboard')
+  await invalidateAllTimeHighCache(kv)
 }
 
 export async function saveLeaderboardStrategies(
