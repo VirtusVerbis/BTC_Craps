@@ -7,6 +7,7 @@
  */
 
 import { fetchAgentStatsBundle, isAgentStatsPath } from './agentStatsProxy'
+import { wellKnownResponse } from './wellKnown'
 import { shouldStoreSnapshot } from './kvBudget'
 import { matchExchangeProxyPrefix, fetchExchangeProxy } from './exchangeProxy'
 
@@ -310,6 +311,8 @@ export default {
     const redirect = canonicalRedirect(request)
     if (redirect) return redirect
     const url = new URL(request.url)
+    const wellKnown = wellKnownResponse(url.pathname, request.method)
+    if (wellKnown) return wellKnown
     // Local wrangler has no site assets, so `/` is the snapshot. Production
     // serves the site itself and only this worker answers `/oi`.
     const snapshotPath = url.pathname === '/oi' || (url.pathname === '/' && !env.ASSETS)

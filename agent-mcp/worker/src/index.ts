@@ -97,6 +97,12 @@ async function maybeSyncFeed(env: Env): Promise<void> {
   await syncFeed(env)
 }
 
+/** Glama hosted-connector claim: GET /mcp/.well-known/glama.json (no auth). */
+const glamaConnectorClaim = {
+  $schema: 'https://glama.ai/mcp/schemas/connector.json',
+  claim: 'glama_claim_zdslBaHVqhrfaniVicxsjiG86tt5mhZ0',
+} as const
+
 const serverCard = {
   name: 'BTC Craps Agent Table',
   description:
@@ -145,6 +151,23 @@ export default {
           ...corsHeaders,
         },
       })
+    }
+
+    const glamaClaimPaths = new Set([
+      '/mcp/.well-known/glama.json',
+      '/.well-known/glama.json',
+    ])
+    if (glamaClaimPaths.has(url.pathname) && (request.method === 'GET' || request.method === 'HEAD')) {
+      const body = JSON.stringify(glamaConnectorClaim)
+      const headers = {
+        'content-type': 'application/json; charset=utf-8',
+        'cache-control': 'public, max-age=60',
+        ...corsHeaders,
+      }
+      if (request.method === 'HEAD') {
+        return new Response(null, { status: 200, headers })
+      }
+      return new Response(body, { status: 200, headers })
     }
 
     await maybeSyncFeed(env)

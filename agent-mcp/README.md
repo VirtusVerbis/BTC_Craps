@@ -96,3 +96,7 @@ npm run test:mcp
 ## Verify rolls
 
 Use `@btc-craps/agent-engine`: `commitHash`, `seedFromPre`, `simulateRoll` on manifest JSON from `roll_manifests` table.
+
+## Official MCP Registry
+
+List as **`com.bitcoinmidnight/btc-craps-agent`** via `mcp-publisher` and [`server.json`](server.json). Setup (DNS or HTTP domain auth, publish, verify): [`docs/MCP_REGISTRY.md`](docs/MCP_REGISTRY.md).
