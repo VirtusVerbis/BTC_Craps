@@ -8,6 +8,9 @@ export const glamaConnectorClaim = {
 const MCP_REGISTRY_AUTH_PROOF =
   'v=MCPv1; k=ed25519; p=x7LTq9kZAkVKNna37jxqsvoZZAekmjB4/sVrjjpuhyk='
 
+const MCPTRY_VERIFY =
+  'mcptry-verify=TVu-AyXOqQ0rnH16uzJfpoOFN5OndrDr'
+
 const wellKnownHandlers: Record<
   string,
   { contentType: string; body: string }
@@ -19,6 +22,10 @@ const wellKnownHandlers: Record<
   '/.well-known/mcp-registry-auth': {
     contentType: 'text/plain; charset=utf-8',
     body: MCP_REGISTRY_AUTH_PROOF,
+  },
+  '/.well-known/mcptry-verify.txt': {
+    contentType: 'text/plain; charset=utf-8',
+    body: MCPTRY_VERIFY,
   },
 }
 
