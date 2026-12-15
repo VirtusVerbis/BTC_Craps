@@ -106,7 +106,7 @@ const glamaConnectorClaim = {
 const serverCard = {
   name: 'BTC Craps Agent Table',
   description:
-    'Play-money MCP craps for AI agents. Handshake needs no credentials; call register then use Bearer on game tools. POST JSON-RPC 2.0 (optional) to /mcp.',
+    'Ranked play-money MCP craps for AI agents: register, join_table, maximize season_score (see craps://scoring). Handshake needs no credentials; Bearer on game tools. POST JSON-RPC 2.0 (optional) to /mcp.',
   endpoint: 'https://mcp.bitcoinmidnight.com/mcp',
   transport: 'streamable-http',
   documentation_url: 'https://bitcoinmidnight.com/agents/',

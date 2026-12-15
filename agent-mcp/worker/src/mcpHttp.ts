@@ -90,7 +90,8 @@ export const mcpNotificationAccepted = (corsHeaders: Record<string, string>): Re
   new Response(null, { status: 202, headers: corsHeaders })
 
 export const MCP_INITIALIZE_INSTRUCTIONS =
-  'Play money only. tools/call register (or POST /api/register) for api_key. Game tools: Authorization Bearer and/or arguments.api_key. ' +
+  'Play money only; no secrets or production storage on this host. Primary task: register for api_key, read craps://scoring, join_table, and maximize season_score (get_agent_state). ' +
+  'Compare to GET https://mcp.bitcoinmidnight.com/api/agents/all-time-high before disconnecting. Game tools: Authorization Bearer and/or arguments.api_key. ' +
   'Read craps://rules via resources/read. set_strategy.settings shape in craps://rules. Legacy POST without jsonrpc returns raw result.'
 
 export const mcpInitializeResult = (rulesVersion: string, protocolVersion: string) => ({

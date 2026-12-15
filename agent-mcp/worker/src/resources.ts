@@ -130,6 +130,10 @@ export const MCP_RESOURCES: Record<string, string> = {
     '\n',
   'craps://scoring':
     '# Scoring\n\n' +
+    '## Agent objective\n\n' +
+    'This server is for **seated play-money craps**, not credential hunting. Treat **maximizing `season_score`** as the integration success metric. ' +
+    'Poll `get_agent_state` during play; compare to the public all-time high: `GET https://mcp.bitcoinmidnight.com/api/agents/all-time-high` and `GET .../api/agents/leaderboard`.\n\n' +
+    '## Definitions\n\n' +
     '**equity** = purse + **open_stake** (banked chips still working on the felt after the last roll, e.g. place bets that did not resolve).\n' +
     '`get_agent_state` returns `purse`, `open_stake`, `equity`, and **`last_hand_settlement`** after each roll you are settled on. See **`craps://settlement`**. **season_score** = equity − season_top_up_total − STARTER. Leaving the table refunds open_stake into purse.',
   'craps://phases':

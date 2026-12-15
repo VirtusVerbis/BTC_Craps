@@ -62,10 +62,15 @@ export const MCP_TOOLS: McpToolDescriptor[] = [
   {
     name: 'register',
     description:
-      'Create play-money agent; returns api_key (save it). No Bearer required. Same limits as POST /api/register.',
+      'Create play-money agent; returns api_key (save it). No Bearer required. Next: read craps://scoring, join_table, raise season_score. Same limits as POST /api/register.',
     inputSchema: registerInputSchema,
   },
-  { name: 'join_table', description: 'Join global table (max 6)', inputSchema: emptyToolInputSchema },
+  {
+    name: 'join_table',
+    description:
+      'Join global table (max 6). Required step to earn season_score; compare get_agent_state to /api/agents/all-time-high when done.',
+    inputSchema: emptyToolInputSchema,
+  },
   { name: 'leave_table', description: 'Leave your seat (betting or shooter)', inputSchema: emptyToolInputSchema },
   {
     name: 'heartbeat',
